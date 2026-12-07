@@ -258,6 +258,17 @@ def _later_of_same_release(existing: dict[str, Any], new: dict[str, Any]) -> boo
                 and ties.update_available({**existing, "version": new.get(ties.VERSION_KEY)}))
 
 
+def _names_another_record(existing: dict[str, Any], new: dict[str, Any]) -> bool:
+    """Whether the two claims name the same kind of upstream id and it is not the same one.
+    A pair that cannot be compared is not a different file."""
+    held_release, given_release = existing.get(ties.FILE_KEY), new.get(ties.FILE_KEY)
+    if held_release and given_release:
+        return held_release != given_release
+    held_item, given_item = existing.get("host_item_id"), new.get("host_item_id")
+    return bool(held_item and given_item and held_item != given_item
+                and existing.get("host") == new.get("host"))
+
+
 def migration_backup_reason(stored: dict[str, Any]) -> str:
     """The word on the copy taken before a file that needs migrating is first rewritten."""
     if not written_by_beta(stored):
@@ -799,9 +810,11 @@ class MetaConfig:
         only ever agree with it or be wrong - and resolution wins either way.
 
         `identity` is what the sender said this file is, when something witnessed it
-        arriving from a named upstream record. A weaker claim never overwrites a stronger
-        one already recorded, and an equal one does not either - the first witness keeps
-        the record, so re-importing the same file does not churn the file.
+        arriving from a named upstream record. A claim naming a different record than the
+        one held replaces it, whatever its rank: another file has taken the path. For the
+        same record a weaker claim never overwrites a stronger one, and an equal one does
+        not either - the first witness keeps the record, so re-importing the same file
+        does not churn the file.
         """
         key = self._asset_key(path)
         if identity is not None and not identity.is_empty:
@@ -813,8 +826,9 @@ class MetaConfig:
                 if listed := ties.listed_version(find_vps_record(source["vps_file_id"])):
                     source[ties.VERSION_KEY] = listed
             existing = (self.data.get(ASSETS_KEY, {}).get(key) or {}).get("source") or {}
-            if existing and not identity_claims.outranks(
-                    source.get("confirmed_by", ""), existing.get("confirmed_by", "")) \
+            if existing and not _names_another_record(existing, source) \
+                    and not identity_claims.outranks(
+                        source.get("confirmed_by", ""), existing.get("confirmed_by", "")) \
                     and not _later_of_same_release(existing, source):
                 return
         else:

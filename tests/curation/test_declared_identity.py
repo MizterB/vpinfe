@@ -159,10 +159,61 @@ class RecordingTests(TempTree):
                                confirmed_by=claims.DECLARED))
         MetaConfig(str(self.info)).add_asset(
             str(self.asset), "user",
+            identity=_identity(host="user", host_item_id="h2", vps_file_id="f1",
+                               confirmed_by=claims.USER))
+        self.assertEqual(self._source().get("confirmed_by"), "declared",
+                         "a person picking must not overwrite a witnessed download")
+
+    def test_a_different_release_replaces_the_record_whatever_its_rank(self) -> None:
+        MetaConfig(str(self.info)).add_asset(
+            str(self.asset), "vpsdb",
+            identity=_identity(host="vpsdb", host_item_id="h1", vps_file_id="f1",
+                               confirmed_by=claims.DECLARED))
+        MetaConfig(str(self.info)).add_asset(
+            str(self.asset), "user",
             identity=_identity(host="user", host_item_id="h2", vps_file_id="f2",
                                confirmed_by=claims.USER))
-        self.assertEqual(self._source().get("vps_file_id"), "f1",
-                         "a person picking must not overwrite a witnessed download")
+        self.assertEqual(self._source().get("vps_file_id"), "f2")
+        self.assertEqual(self._source().get("host"), "user")
+
+    def test_the_same_release_from_another_host_is_the_same_file(self) -> None:
+        MetaConfig(str(self.info)).add_asset(
+            str(self.asset), "vpforums",
+            identity=_identity(host="vpforums", host_item_id="h1", vps_file_id="f1",
+                               confirmed_by=claims.DECLARED))
+        MetaConfig(str(self.info)).add_asset(
+            str(self.asset), "vpuniverse",
+            identity=_identity(host="vpuniverse", host_item_id="h9", vps_file_id="f1",
+                               confirmed_by=claims.DECLARED))
+        self.assertEqual(self._source().get("host"), "vpforums")
+
+    def test_claims_that_name_different_kinds_of_id_are_not_a_different_file(self) -> None:
+        MetaConfig(str(self.info)).add_asset(
+            str(self.asset), "vpsdb",
+            identity=_identity(host="vpsdb", vps_file_id="f1", confirmed_by=claims.DECLARED))
+        MetaConfig(str(self.info)).add_asset(
+            str(self.asset), "vpsdb",
+            identity=_identity(host="vpsdb", host_item_id="h1", confirmed_by=claims.USER))
+        self.assertEqual(self._source().get("confirmed_by"), "declared")
+
+    def test_another_item_on_the_same_host_is_a_different_file(self) -> None:
+        MetaConfig(str(self.info)).add_asset(
+            str(self.asset), "vpforums",
+            identity=_identity(host="vpforums", host_item_id="h1", confirmed_by=claims.DECLARED))
+        MetaConfig(str(self.info)).add_asset(
+            str(self.asset), "vpforums",
+            identity=_identity(host="vpforums", host_item_id="h2", confirmed_by=claims.DECLARED))
+        self.assertEqual(self._source().get("host_item_id"), "h2")
+
+    def test_a_claim_naming_no_record_does_not_replace_one_that_does(self) -> None:
+        MetaConfig(str(self.info)).add_asset(
+            str(self.asset), "vpsdb",
+            identity=_identity(host="vpsdb", host_item_id="h1", vps_file_id="f1",
+                               confirmed_by=claims.DECLARED))
+        MetaConfig(str(self.info)).add_asset(
+            str(self.asset), "user",
+            identity=_identity(host="user", confirmed_by=claims.DECLARED, game_id="g"))
+        self.assertEqual(self._source().get("vps_file_id"), "f1")
 
     def test_a_stronger_claim_does(self) -> None:
         MetaConfig(str(self.info)).add_asset(
@@ -252,6 +303,17 @@ class ImportRecordingTests(TempTree):
             again = self._import_again(identity, "same b2s bytes")
 
         self.assertEqual(before, self._tie_of(again))
+
+    def test_a_different_file_taking_the_path_replaces_the_record(self) -> None:
+        first = _identity(host="vpforums", host_item_id="h1", vps_file_id="f1",
+                          confirmed_by=claims.DECLARED)
+        second = _identity(host="vpuniverse", host_item_id="h2", vps_file_id="f2",
+                           confirmed_by=claims.DECLARED)
+        self._plan_and_import(first)
+        again = self._import_again(second, "another backglass")
+
+        self.assertEqual("f2", self._tie_of(again)["vps_file_id"])
+        self.assertEqual("vpuniverse", self._tie_of(again)["host"])
 
     def test_a_declared_identity_reaches_the_info(self) -> None:
         meta = self._plan_and_import(_identity(
