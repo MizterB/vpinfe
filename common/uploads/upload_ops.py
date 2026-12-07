@@ -49,6 +49,7 @@ from common.uploads.asset_import_service import (
     PlannedItem,
     SwapKeptError,
     execute_import_plan,
+    files_replaced,
     find_vps_entry,
     first_mode,
     require_plain_rom,
@@ -145,9 +146,7 @@ def _replaces(plan: ImportPlan, item: PlannedItem) -> str:
         return t("asset.plan.replaces_named", name=item.replaces) if item.replaces else ""
     if item.action == "replace_media":
         return _media_replaces(base, item)
-    if item.action in {"replace_b2s", "copy"} and Path(item.destination).exists():
-        return t("asset.plan.replaces_file")
-    if item.action == "place_kept" and Path(item.destination).exists():
+    if files_replaced(item):
         return t("asset.plan.replaces_kept")
     return ""
 

@@ -5,9 +5,11 @@ from __future__ import annotations
 import unittest
 from unittest import mock
 
+from common import service_errors
+from common.backups import folder as backup_folder
 from common.games.tables import entry_for_filename, table_filenames
 from common.uploads import asset_import_service
-from common.uploads.asset_analyzer_service import analyze_path
+from common.uploads.asset_analyzer_service import ZipSource, analyze_path
 from common.uploads.asset_import_service import (
     _safe_dest,
     build_import_plan,
@@ -687,6 +689,144 @@ class TraversalGuardTests(unittest.TestCase):
                 plan = build_import_plan(analysis, game_dir=game_dir)
                 with self.assertRaises(ValueError):
                     execute_import_plan(plan, zip_path)
+
+
+class ImportKeepsWhatItReplacesTests(unittest.TestCase):
+    """Protects: (a) a file an import writes over is kept in Backups first, whatever the
+    import brings, and nothing is written where Backups cannot take the copy."""
+
+    def setUp(self) -> None:
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+
+        self._tmp = TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        self.root = Path(self._tmp.name)
+        self.game = self.root / "Foo (Bar 1999)"
+        self.game.mkdir()
+        (self.game / "Foo.vpx").write_bytes(b"table")
+        info = game_info("Foo", game_id="Foo00000001")
+        self.backups = library_of(self, {"Foo00000001": fake_game(self.game, self.game.name,
+                                                                    meta=info)})
+        self.bundle = self.root / "arrival.zip"
+        refresh = mock.patch.object(asset_import_service, "refresh_game")
+        refresh.start()
+        self.addCleanup(refresh.stop)
+
+    def arrive(self, names: list[str]):
+        make_zip(self.bundle, names)
+        return build_import_plan(analyze_path(self.bundle), game_dir=self.game, rom_name="mm")
+
+    def kept(self, name: str) -> list[bytes]:
+        return [one.read_bytes() for one in self.backups.rglob(f"*{name}*") if one.is_file()]
+
+    def test_a_backglass_it_replaces_is_kept(self) -> None:
+        (self.game / "Foo.directb2s").write_bytes(b"mine")
+        plan = self.arrive(["Foo.directb2s"])
+        self.assertEqual(plan_actions(plan), {"replace_b2s"})
+
+        execute_import_plan(plan, self.bundle)
+
+        self.assertEqual((self.game / "Foo.directb2s").read_bytes(), b"x" * 16)
+        self.assertEqual(self.kept("Foo.directb2s"), [b"mine"])
+
+    def test_a_rom_it_replaces_is_kept(self) -> None:
+        rom = self.game / "pinmame" / "roms" / "arrival.zip"
+        rom.parent.mkdir(parents=True)
+        rom.write_bytes(b"mine")
+        plan = self.arrive(["mm.rom", "mm.sp1"])
+        self.assertIn("zip_rom", plan_actions(plan))
+
+        execute_import_plan(plan, self.bundle)
+
+        self.assertNotEqual(rom.read_bytes(), b"mine")
+        self.assertEqual(self.kept("arrival.zip"), [b"mine"])
+
+    def test_a_file_copied_over_one_is_kept(self) -> None:
+        held = self.game / "Foo.ini"
+        held.write_bytes(b"mine")
+        plan = self.arrive(["mm.ini"])
+        self.assertEqual(plan_actions(plan), {"copy"})
+
+        execute_import_plan(plan, self.bundle)
+
+        self.assertEqual(held.read_bytes(), b"x" * 16)
+        self.assertEqual(self.kept("Foo.ini"), [b"mine"])
+
+    def test_each_file_of_a_tree_that_replaces_one_is_kept_and_the_rest_are_not(self) -> None:
+        shared = self.game / "pupvideos" / "MyPup" / "s1"
+        shared.mkdir(parents=True)
+        (shared / "a.mp4").write_bytes(b"mine")
+        plan = self.arrive(["MyPup/screens.pup", "MyPup/s1/a.mp4", "MyPup/s1/b.mp4"])
+        self.assertEqual(plan_actions(plan), {"extract_tree"})
+
+        execute_import_plan(plan, self.bundle)
+
+        self.assertEqual((shared / "a.mp4").read_bytes(), b"x" * 16)
+        self.assertEqual(self.kept("a.mp4"), [b"mine"])
+        self.assertEqual(self.kept("b.mp4"), [])
+
+    def test_a_file_that_replaces_nothing_leaves_no_copy(self) -> None:
+        plan = self.arrive(["Foo.directb2s"])
+
+        execute_import_plan(plan, self.bundle)
+
+        self.assertEqual(self.kept("Foo.directb2s"), [])
+
+    def test_a_backups_folder_that_cannot_be_written_to_leaves_every_file_as_it_is(self) -> None:
+        shared = self.game / "pupvideos" / "MyPup" / "s1"
+        shared.mkdir(parents=True)
+        (shared / "a.mp4").write_bytes(b"mine")
+        plan = self.arrive(["Foo.directb2s", "MyPup/screens.pup", "MyPup/s1/a.mp4"])
+        refusal = service_errors.BlockedError("the backups folder cannot be written to")
+
+        with mock.patch.object(backup_folder, "for_writing", side_effect=refusal):
+            with self.assertRaises(service_errors.BlockedError):
+                execute_import_plan(plan, self.bundle)
+
+        self.assertEqual((shared / "a.mp4").read_bytes(), b"mine")
+        self.assertFalse((self.game / "Foo.directb2s").exists())
+
+    def test_a_tree_in_a_folder_that_lives_elsewhere_is_kept_too(self) -> None:
+        elsewhere = self.root / "other-drive"
+        (elsewhere / "s1").mkdir(parents=True)
+        (elsewhere / "s1" / "a.mp4").write_bytes(b"mine")
+        (self.game / "pupvideos").mkdir()
+        (self.game / "pupvideos" / "MyPup").symlink_to(elsewhere, target_is_directory=True)
+        plan = self.arrive(["MyPup/screens.pup", "MyPup/s1/a.mp4"])
+
+        execute_import_plan(plan, self.bundle)
+
+        self.assertEqual((elsewhere / "s1" / "a.mp4").read_bytes(), b"x" * 16)
+        self.assertEqual(self.kept("a.mp4"), [b"mine"])
+
+    def test_a_write_that_fails_leaves_the_file_and_no_copy_of_it(self) -> None:
+        (self.game / "Foo.directb2s").write_bytes(b"mine")
+        plan = self.arrive(["Foo.directb2s"])
+
+        with mock.patch.object(ZipSource, "extract_member", side_effect=OSError("disk full")):
+            with self.assertRaises(OSError):
+                execute_import_plan(plan, self.bundle)
+
+        self.assertEqual((self.game / "Foo.directb2s").read_bytes(), b"mine")
+        self.assertEqual(self.kept("Foo.directb2s"), [])
+
+    def test_the_plan_says_the_backup_is_kept(self) -> None:
+        from common.uploads import upload_ops
+
+        (self.game / "Foo.directb2s").write_bytes(b"mine")
+        plan = self.arrive(["Foo.directb2s", "MyPup/screens.pup", "MyPup/s1/a.mp4"])
+        (self.game / "pupvideos" / "MyPup" / "s1").mkdir(parents=True)
+        (self.game / "pupvideos" / "MyPup" / "s1" / "a.mp4").write_bytes(b"mine")
+
+        said = {item.action: upload_ops._replaces(plan, item) for item in plan.items}
+
+        self.assertEqual(said["replace_b2s"], "replaces the current one, backup kept")
+        self.assertEqual(said["extract_tree"], "replaces the current one, backup kept")
+
+
+def plan_actions(plan) -> set[str]:
+    return {item.action for item in plan.items}
 
 
 if __name__ == "__main__":

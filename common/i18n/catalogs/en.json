@@ -136,7 +136,6 @@
   "asset.plan.precedes": "used instead of {name}, which stays",
   "asset.plan.merges_info": "merges into this game's details, backup kept",
   "asset.plan.replaces_current": "replaces the current one",
-  "asset.plan.replaces_file": "replaces the current one",
   "asset.plan.replaces_kept": "replaces the current one, backup kept",
   "asset.plan.replaces_named": "replaces {name}",
   "asset.plan.slot_empty": "slot is empty",

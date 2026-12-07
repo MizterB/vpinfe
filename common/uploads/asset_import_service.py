@@ -10,7 +10,7 @@ import contextlib
 import logging
 import shutil
 import zipfile
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Iterable, Iterator, Mapping
 from dataclasses import dataclass, replace
 from pathlib import Path, PurePosixPath
 
@@ -1131,22 +1131,61 @@ def _extract_replace(source: AssetSource, entry: SourceEntry, dest: Path) -> Non
         source.extract_member(entry.path, staged)
 
 
-def _place_kept(source: AssetSource, entry: SourceEntry, base: Path, dest: Path) -> None:
-    """Write a file, keeping in Backups the one it replaces. Nothing is replaced where the
-    Backups folder cannot take the copy, and a copy of a file that was not replaced is not
-    left behind."""
-    kept = None
-    if dest.is_file():
-        kept = backup_media.keep(
-            backup_folder.for_writing(), table_swap.game_id_of(base) or base.name, dest,
-            dest.relative_to(base).as_posix(), REASON_IMPORT, area=backup_media.ASSETS)
+def files_replaced(item: PlannedItem) -> list[Path]:
+    """The files this item writes over, which an import keeps in Backups first. A tree is
+    every file of it that is already there; a file or a ROM is its one destination."""
+    dest = Path(item.destination)
+    if item.action in ("replace_b2s", "copy", "zip_rom", "place_kept"):
+        return [dest] if dest.is_file() else []
+    if item.action == "extract_tree":
+        held = []
+        for one in item.asset.entries:
+            if one.is_dir:
+                continue
+            with contextlib.suppress(ValueError):   # an unsafe name is refused when written
+                landing = _safe_dest(dest, _rel_under_root(one.arcname, item.asset.root))
+                if landing.is_file():
+                    held.append(landing)
+        return held
+    return []
+
+
+def _relative_in(base: Path, path: Path) -> str:
     try:
-        _extract_replace(source, entry, dest)
+        return path.relative_to(base).as_posix()
+    except ValueError:
+        return path.resolve().relative_to(base.resolve()).as_posix()
+
+
+def _backup_id(base: Path) -> str:
+    return table_swap.game_id_of(base) or base.name
+
+
+@contextlib.contextmanager
+def _kept(base: Path, path: Path, *, relative: str = "", game_id: str = "") -> Iterator[None]:
+    """Keep `path` in Backups, if it is there, for the write in the block to replace. The
+    block is not entered where the Backups folder cannot take the copy, and a copy of a
+    file the block did not replace is not left behind: a write is staged, so a failed one
+    leaves the file as it was. `relative` is where the file sits in the game folder, for a
+    `path` that is a resolved one and may be elsewhere on disk."""
+    kept = None
+    if path.is_file():
+        kept = backup_media.keep(
+            backup_folder.for_writing(), game_id or _backup_id(base), path,
+            relative or _relative_in(base, path), REASON_IMPORT, area=backup_media.ASSETS)
+    try:
+        yield
     except BaseException:
         if kept is not None:
             kept.unlink(missing_ok=True)
             backup_media.prune(kept)
         raise
+
+
+def _place_kept(source: AssetSource, entry: SourceEntry, base: Path, dest: Path, *,
+                relative: str = "", game_id: str = "") -> None:
+    with _kept(base, dest, relative=relative, game_id=game_id):
+        _extract_replace(source, entry, dest)
 
 
 def has_table(game_dir: Path) -> bool:
@@ -1198,13 +1237,15 @@ def _build_rom_zip(source: AssetSource, asset: DetectedAsset, dest: Path) -> Non
                 archive.write(scratch, arcname=_basename(entry.arcname))
 
 
-def _extract_tree(source: AssetSource, asset: DetectedAsset, base_dir: Path) -> None:
+def _extract_tree(source: AssetSource, asset: DetectedAsset, base: Path, base_dir: Path) -> None:
+    game_id = _backup_id(base)
     for entry in asset.entries:
         if entry.is_dir:
             continue
         rel = _rel_under_root(entry.arcname, asset.root)
-        dest = _safe_dest(base_dir, rel)
-        source.extract_member(entry.path, dest)
+        relative = _relative_in(base, base_dir / Path(*PurePosixPath(rel).parts))
+        _place_kept(source, entry, base, _safe_dest(base_dir, rel), relative=relative,
+                    game_id=game_id)
 
 
 def _import_media(source: AssetSource, item: PlannedItem, game_dir: Path,
@@ -1330,6 +1371,9 @@ def execute_import_plan(plan: ImportPlan, source_path: Path,
     else:
         library_folders.writable_game_folder(base)
 
+    if any(files_replaced(item) for item in plan.items):
+        backup_folder.for_writing()
+
     first_table = bool(plan.new_game_dir_name) or not has_table(base)
     source = open_source(Path(source_path))
     imported: list[str] = []
@@ -1348,9 +1392,9 @@ def execute_import_plan(plan: ImportPlan, source_path: Path,
             elif item.action == "add_table":
                 added.append(_add_table_from_file(source, item.asset, base, dest))
             elif item.action == "replace_b2s":
-                _extract_replace(source, item.asset.entries[0], dest)
+                _place_kept(source, item.asset.entries[0], base, dest)
             elif item.action == "copy":
-                _extract_replace(source, item.asset.entries[0], dest)
+                _place_kept(source, item.asset.entries[0], base, dest)
                 was = _basename(item.asset.entries[0].arcname)
                 if item.asset.kind in _COLOR_KINDS and was != dest.name:
                     renamed.append({"was": was, "now": dest.name})
@@ -1360,9 +1404,10 @@ def execute_import_plan(plan: ImportPlan, source_path: Path,
                 if made := _apply_patch(source, item.asset, base, dest):
                     patched.append(made)
             elif item.action == "zip_rom":
-                _build_rom_zip(source, item.asset, dest)
+                with _kept(base, dest):
+                    _build_rom_zip(source, item.asset, dest)
             elif item.action == "extract_tree":
-                _extract_tree(source, item.asset, dest)
+                _extract_tree(source, item.asset, base, dest)
             elif item.action == "write_info":
                 mode = (info_modes or {}).get(item.member)
                 if item.asset.own_table:
