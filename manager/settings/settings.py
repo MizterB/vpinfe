@@ -1113,11 +1113,19 @@ async def _network_address(values: dict[str, Any],
                                        address=address))]} if address else {}
 
 
+async def _spreadsheet_under(values: dict[str, Any], *, library: Library,
+                             refill: Callable[[], None],
+                             **_: Any) -> dict[str, list[tuple[Any, Any]]]:
+    """When the spreadsheet was last downloaded, and the way to download it now, under its
+    schedule."""
+    return {"download_spreadsheet": await _spreadsheet_check(library, refill)}
+
+
 # section -> the rows to draw under a setting of it, from the values the page was given and
 # this install's own client. Only where this install's own client serves the page: the
 # address and the desktop are this device's.
 UNDER_SETTINGS: dict[str, Callable[..., Awaitable[dict[str, list]]]] = {
-    "network": _network_address}
+    "network": _network_address, "automatic": _spreadsheet_under}
 
 # section -> what is wrong with a whole page, drawn with its name, from what the page was
 # offered, with any act that puts it right; None where nothing is.
@@ -1277,9 +1285,23 @@ async def _pinmame_folder_rows(library: Library, redraw: Callable[[], None],
 
 
 async def _folders_page(library: Library, redraw: Callable[[], None],
-                        state: dict[str, Any]) -> Callable[[], None]:
+                        state: dict[str, Any]) -> panel.Region:
     """The library's folders, with the settings that name a folder and have this page as
-    their home drawn under them, in the same list so the two share a label column."""
+    their home drawn under them, in the same list so the two share a label column.
+
+    A region: a setting written here reads the page again where it stands, while the
+    folders' own actions redraw the whole panel.
+    """
+    async def draw() -> None:
+        (await _folders_rows(library, redraw, region.refill, state))()
+
+    region = panel.region(draw)
+    return region
+
+
+async def _folders_rows(library: Library, redraw: Callable[[], None],
+                        refill: Callable[[], None],
+                        state: dict[str, Any]) -> Callable[[], None]:
     async def below() -> list[tuple[Any, Any]]:
         try:
             schema = await offload.io(library.config_schema)
@@ -1289,33 +1311,27 @@ async def _folders_page(library: Library, redraw: Callable[[], None],
             return [panel.intro(t("manager.folders.read_failed"), hint=why(exc))]
         blocks = {str(one.get("name")): one for one in with_default_paths(schema, checks)}
         waiting = Waiting(library, await _waiting(library))
-        entries: list[tuple[Any, Any]] = []
-        for name in ("media", "library"):
-            block = blocks.get(name, {})
-            options = [one for one in block.get("options") or []
-                       if one.get("home") == folders.KEY]
-            async def counted() -> None:
-                redraw()
+        block = blocks.get("library", {})
+        options = [one for one in block.get("options") or []
+                   if one.get("home") == folders.KEY]
+        async def counted() -> None:
+            refill()
 
-            rows = section_rows(library, name, options, values,
-                                bool(block.get("writable")), redraw,
-                                field_marks([], checks), browse=library.folders,
-                                waiting=waiting, after={"pinmame_folder": counted})
-            entries += rows
-            if name == "library":
-                entries += await _pinmame_folder_rows(library, redraw, values)
-        return entries
+        entries = section_rows(library, "library", options, values,
+                               bool(block.get("writable")), refill,
+                               field_marks([], checks), browse=library.folders,
+                               waiting=waiting, after={"pinmame_folder": counted})
+        return entries + await _pinmame_folder_rows(library, refill, values)
 
     return await folders.page(library, redraw, state, below)
 
 
 async def _discovery_page(library: Library, redraw: Callable[[], None],
                           state: dict[str, Any]) -> panel.Region:
-    """Where VPinFE looks online: whether the rail counts updates, then the spreadsheet,
-    whose schedule is a setting that has this page as its home, then the sources media comes
-    from. One list, so the labels share a column.
+    """What Home shows: whether the rail counts updates, the shelves, then the sources media
+    comes from. One list, so the labels share a column.
 
-    A region: Check Now and a schedule write read the page again where it stands, and the
+    A region: the update count and the shelves read the page again where it stands, and the
     caller awaits `refilled()` for the first draw.
     """
     async def draw() -> None:
@@ -1328,10 +1344,8 @@ async def _discovery_page(library: Library, redraw: Callable[[], None],
                         panel.intro(t("said.settings_unreadable"), hint=why(exc))]
         else:
             updates = next((one for one in schema if one.get("name") == "automatic"), {})
-            options = [one for one in updates.get("options") or []
+            counted = [one for one in updates.get("options") or []
                        if one.get("home") == DISCOVERY_PAGE]
-            counted = [one for one in options if one["key"] == SHOW_COUNT]
-            rest = [one for one in options if one["key"] != SHOW_COUNT]
             writable = bool(updates.get("writable"))
             async def recount() -> None:
                 if (again := state.get("recount_updates")) is not None:
@@ -1343,10 +1357,6 @@ async def _discovery_page(library: Library, redraw: Callable[[], None],
                                     region.refill, after={SHOW_COUNT: recount})
             entries += shelves.entries(library, state, values)
             entries.append((panel.HEADING, t("manager.settings.heading_sources")))
-            entries += section_rows(library, "automatic", rest, values, writable,
-                                    region.refill)[0 if writable else 1:]
-            entries += await _spreadsheet_check(library, region.refill)
-        entries.append((panel.RULE, None))
         entries += await _kind_rows(library, None, "media_sources")
         panel.facts(ui, entries)
 
@@ -1491,7 +1501,7 @@ DEVICE_INDEX: tuple[tuple[str, tuple[DevicePage, ...]], ...] = (
 # whole page, which the page's own name already heads.
 PAGE_KINDS: dict[str, tuple[tuple[str, str, str], ...]] = {
     "library.checks": (("library_checks", "", ""),),
-    "library.media": (("media_kinds", "manager.settings.heading_kinds", "Wheels"),),
+    "library.media": (("media_kinds", "manager.settings.heading_kinds", ""),),
     "library.assets": (("asset_kinds", "", ""),),
     "vpinfe.manager": (("overview_rows", "manager.settings.heading_overview", ""),),
 }
