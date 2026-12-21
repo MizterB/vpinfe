@@ -27,6 +27,7 @@ from .fields import FieldError, settings_fields, ticked
 from .games import GAMES_READ, ExtensionGames
 from .hardware import ExtensionHardware
 from .library_collections import ExtensionCollections
+from .media_layouts import ExtensionMediaLayouts
 from .pictures import is_openable
 from .store import ExtensionStore
 from .system import ExtensionSystem
@@ -1657,6 +1658,7 @@ class ExtensionContext:
         self.tokens = ExtensionTokens(manifest.name)
         self.games = ExtensionGames(manifest.name, manifest.scopes, self.files)
         self.uploads = ExtensionUploads(manifest.name, manifest.scopes, self.files, self.games)
+        self.media_layouts = ExtensionMediaLayouts(manifest.name, manifest.capabilities)
         self.collections = ExtensionCollections(manifest.name, manifest.scopes)
         self.system = ExtensionSystem(manifest.name, manifest.scopes)
         self.hardware = ExtensionHardware(manifest.name, manifest.scopes)
