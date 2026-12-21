@@ -172,7 +172,7 @@ def _fetch(game_id: str, kind: str, vps_id: str, size: str, live: tuple[str, ...
     game already holds that file under another kind (nothing is downloaded) or the slot was
     filled while this downloaded (nothing is placed). The hash a ledger entry records is a
     check here, not a store."""
-    from common.games import media_ops
+    from common.games import media_journal, media_places
     from common.online import sources
     from common.security.http_client import CEILINGS, download_checked
 
@@ -181,6 +181,10 @@ def _fetch(game_id: str, kind: str, vps_id: str, size: str, live: tuple[str, ...
     if not offers:
         return False
     offer = next((one for one in offers if one.size == size), offers[0])
+    caller = jobs.current()
+    pressed = caller is not None and caller.started_by.get("by") == jobs.BY_PERSON
+    if not pressed and media_journal.passed_over(game_id, kind, offer.source, offer.ident):
+        return None
     if game is not None and _held_as_another_kind(game, kind, offer):
         return None
     source = sources.get(offer.source)
@@ -192,12 +196,12 @@ def _fetch(game_id: str, kind: str, vps_id: str, size: str, live: tuple[str, ...
             offer.url, staged, hosts=source.hosts, size=offer.length,
             ceiling=CEILINGS.get(media_family(kind), CEILINGS["video"]), digest=wanted,
             algorithm=algorithm)
-        # Another tool may have filled the slot while this downloaded: it is theirs.
-        if kind not in _gaps(game_id):
-            return None
-        media_ops.place_file(game_id, kind, "", staged, offer.source, done.md5,
-                             version=offer.ident, alternate=sources.is_alternate(offer, offers))
-    return True
+        # Another tool may have filled the slot while this downloaded: it is theirs, and
+        # the list is checked again under the game's lock before it is written.
+        placed = media_places.apply(game_id, [media_places.Place(
+            kind, "", staged, offer.source, done.md5, offer.ident,
+            sources.is_alternate(offer, offers))])[0]
+    return None if placed.skipped else True
 
 
 def _folders_to_games() -> dict[str, tuple[str, Any]]:
@@ -477,7 +481,7 @@ def offered_games() -> dict[str, list[str]]:
     return {kind: sorted(games) for kind, games in _offered().items()}
 
 
-def _from_mediadb(job: jobs.Job | None) -> None:
+def from_mediadb(job: jobs.Job | None) -> None:
     if job:
         job.source = {"name": t("media_fill.source"),
                       "link": "https://github.com/superhac/vpinmediadb"}
@@ -502,7 +506,7 @@ def start(game_ids: Iterable[str] | None = None, kinds: Iterable[str] | None = N
         targets = [(game_id, game, chosen) for game_id, game in _scope(game_ids).items()]
 
     def work(job: jobs.Job) -> dict[str, Any]:
-        _from_mediadb(job)
+        from_mediadb(job)
         live = _reachable()
         return {**_fill_games(targets, live, job.reporter(), lambda: not shutdown.requested(),
                               job),
@@ -553,7 +557,7 @@ def _proceed() -> bool:
 def _work(job: jobs.Job) -> dict[str, int]:
     """Drain the queue. Kinds and the sources are read once for the whole run."""
     global _running
-    _from_mediadb(job)
+    from_mediadb(job)
     reporter = job.reporter()
     wanted = fillable_kinds()
     live = _reachable()
@@ -736,7 +740,7 @@ def look_for_newer(reporter: JobReporter | None = None,
     from common.games import game_repository
     from common.online import picture_changes, sources
 
-    _from_mediadb(job)
+    from_mediadb(job)
     counts = {"games": 0, "found": 0, "unread": 0}
     kinds = media_label_map()
     scope = _art_scope(get_ini_config())
@@ -820,8 +824,8 @@ def _told(vps_ids: Iterable[str]) -> None:
 
 # The look is not blocked by these kinds, so the redraw it begins with stands down while one
 # runs: a file rewritten under a convert, a capture or a fill is overwritten by that job's result.
-_WRITES_MEDIA = (jobs.KIND_MEDIA_FILL, jobs.KIND_MEDIA_CAPTURE, jobs.KIND_MEDIA_CONVERT,
-                 jobs.KIND_MEDIA_ROTATE)
+_WRITES_MEDIA = (jobs.KIND_MEDIA_FILL, jobs.KIND_MEDIA_UPDATE, jobs.KIND_MEDIA_SYNC,
+                 jobs.KIND_MEDIA_CAPTURE, jobs.KIND_MEDIA_CONVERT, jobs.KIND_MEDIA_ROTATE)
 
 
 def start_update() -> bool:

@@ -139,23 +139,29 @@ def _unchanged(one: Mapping[str, Any], exact: bool) -> bool:
     return file_md5(path) == one["have"]
 
 
-def pending(game_id: str = "", marks: vps_marks.Marks | None = None) -> list[dict[str, Any]]:
-    """The pictures worth offering now, of the game `game_id` or of every game: the last
-    check's answer less what has since changed under it and what the person set aside. A game's
-    own are checked against the file's hash; all games' by the file's size and time. Empty
-    while VPinMediaDB is switched off."""
+def unchanged(game_id: str = "", marks: vps_marks.Marks | None = None) -> list[dict[str, Any]]:
+    """The changes `pending` offers, each with where its file is and the hash it had, which
+    is what a replacement checks the file against before it writes."""
     from common.online import vpinmediadb
 
     kept = held()
     if not kept or not sources.enabled(vpinmediadb.SOURCE):
         return []
     marks = marks or vps_marks.read()
+    return [one for one in kept
+            if (not game_id or one["game_id"] == game_id)
+            and not set_aside(one, marks) and _unchanged(one, exact=bool(game_id))]
+
+
+def pending(game_id: str = "", marks: vps_marks.Marks | None = None) -> list[dict[str, Any]]:
+    """The pictures worth offering now, of the game `game_id` or of every game: the last
+    check's answer less what has since changed under it and what the person set aside. A game's
+    own are checked against the file's hash; all games' by the file's size and time. Empty
+    while VPinMediaDB is switched off."""
     return [{**{name: one[name] for name in FIELDS},
              **{name: one[name] for name in OPTIONAL_FIELDS if name in one},
              "id": key(one["vps_id"], one["kind"])}
-            for one in kept
-            if (not game_id or one["game_id"] == game_id)
-            and not set_aside(one, marks) and _unchanged(one, exact=bool(game_id))]
+            for one in unchanged(game_id, marks)]
 
 
 def upgrades(who: Mapping[str, Any], kind: str) -> dict[str, Any]:

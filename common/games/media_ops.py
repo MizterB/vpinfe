@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import logging
 from datetime import UTC, datetime
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 from common import service_errors
 from common.failures import why
@@ -22,6 +22,7 @@ from common.games import (
     game_repository,
     media_lookup,
     media_placement,
+    media_places,
     media_probe,
     media_service,
 )
@@ -394,17 +395,39 @@ def place_file(game_id: str, kind: str, table_id: str, source: Path,
                                           details={"path": str(source)})
     game_dir = _folder(game)
     table_stem = stem_or_refuse(game, table_id) if table_id else game_dir.name
-    try:
-        stem = media_placement.page_stem(game_dir, kind, table_stem,
-                                         table_stem if table_id else "", page)
-        written = media_placement.place(game_dir, kind, stem, source, page)
-    except media_placement.UnplaceableError as exc:
-        raise service_errors.RefusedError(why(exc)) from exc
-    # Recorded with who placed it, which is what lets a later media refresh tell its own
-    # art from something hand-placed and leave the latter alone.
-    media_placement.record_origin(game_dir, written, origin, md5, version, alternate)
+    with media_places.game_lock(game_id):
+        try:
+            stem = media_placement.page_stem(game_dir, kind, table_stem,
+                                             table_stem if table_id else "", page)
+            # Recorded with who placed it, which is what lets a later media refresh tell
+            # its own art from something hand-placed and leave the latter alone.
+            written = media_places.put(game_dir, game_id, kind, stem, Path(source),
+                                       origin=origin, md5=md5, page=page, version=version,
+                                       alternate=alternate).path
+        except media_placement.UnplaceableError as exc:
+            raise service_errors.RefusedError(why(exc)) from exc
     return _wrote(game_dir, kind, written, game_id, table_id,
                   table_stem if table_id else None)
+
+
+def replace_file(game_id: str, place: media_places.Place) -> dict:
+    """Put a file over the files it replaces, under the name of the first, and answer with
+    what now resolves. The caller has checked that those files are still the ones it saw."""
+    game = game_lens.game_for_writing(game_id)
+    kind = kind_or_refuse(place.kind)
+    game_dir = _folder(game)
+    table_stem = stem_or_refuse(game, place.table_id) if place.table_id else None
+    first, *rest = (game_dir.joinpath(*PurePosixPath(one.path).parts)
+                    for one in place.replaces)
+    with media_places.game_lock(game_id):
+        try:
+            written = media_places.put(
+                game_dir, game_id, kind, "", place.staged, origin=place.source,
+                md5=place.hash, version=place.version, alternate=place.alternate,
+                over=first, also=rest).path
+        except OSError as exc:
+            raise service_errors.BlockedError(why(exc)) from exc
+    return _wrote(game_dir, kind, written, game_id, place.table_id, table_stem)
 
 
 def place_upload(game_id: str, kind: str, table_id: str, staged: Path,
@@ -417,12 +440,13 @@ def place_upload(game_id: str, kind: str, table_id: str, staged: Path,
     game = game_lens.game_for_writing(game_id)
     kind = kind_or_refuse(kind)
     game_dir = _folder(game)
-    try:
-        at = media_placement.page_stem(game_dir, kind, stem, stem if table_id else "", page)
-        written = media_placement.place(game_dir, kind, at, str(staged), page)
-    except media_placement.UnplaceableError as exc:
-        raise service_errors.RefusedError(why(exc)) from exc
-    media_placement.record_origin(game_dir, written)
+    with media_places.game_lock(game_id):
+        try:
+            at = media_placement.page_stem(game_dir, kind, stem, stem if table_id else "", page)
+            written = media_placement.place(game_dir, kind, at, str(staged), page)
+        except media_placement.UnplaceableError as exc:
+            raise service_errors.RefusedError(why(exc)) from exc
+        media_placement.record_origin(game_dir, written)
     return _wrote(game_dir, kind, written, game_id, table_id,
                   stem if table_id else None)
 
@@ -474,9 +498,10 @@ def move_page(game_id: str, kind: str, table_id: str, page: int, to: int) -> dic
     game_dir = _folder(game)
     lens = stem_or_refuse(game, table_id) if table_id else game_dir.name
     try:
-        stem = media_placement.page_stem(game_dir, kind, lens,
-                                         lens if table_id else "", 2)
-        written = media_placement.move_page(game_dir, kind, stem, page, to)
+        with media_places.game_lock(game_id):
+            stem = media_placement.page_stem(game_dir, kind, lens,
+                                             lens if table_id else "", 2)
+            written = media_placement.move_page(game_dir, kind, stem, page, to)
     except media_placement.UnplaceableError as exc:
         raise service_errors.RefusedError(why(exc)) from exc
     except OSError as exc:
@@ -494,12 +519,14 @@ def remove(game_id: str, kind: str, table_id: str = "", page: int | None = None)
     game = game_lens.game_for_writing(game_id)
     game_dir = _folder(game)
     lens = stem_or_refuse(game, table_id) if table_id else game_dir.name
-    try:
-        removed = media_placement.remove(game_dir, kind, _reached(game_dir, kind, lens), page)
-    except media_placement.UnplaceableError as exc:
-        raise service_errors.RefusedError(why(exc)) from exc
-    except OSError as exc:
-        raise service_errors.BlockedError(why(exc)) from exc
+    with media_places.game_lock(game_id):
+        try:
+            removed = media_placement.remove(game_dir, kind, _reached(game_dir, kind, lens),
+                                             page)
+        except media_placement.UnplaceableError as exc:
+            raise service_errors.RefusedError(why(exc)) from exc
+        except OSError as exc:
+            raise service_errors.BlockedError(why(exc)) from exc
     if removed:
         reread(game_dir)
     return {"removed": removed}
@@ -531,5 +558,5 @@ def get_missing_media(game_ids: list[str]) -> dict:
 
 __all__ = ["detail", "displaced", "fetch_file", "game_media", "get_missing_media",
            "kind_or_refuse", "media_file", "move_page", "overrides", "place_file", "place_upload",
-           "placements", "remove", "stem_or_refuse", "table_media",
+           "placements", "remove", "replace_file", "stem_or_refuse", "table_media",
            "use_logos_for_wheels"]
