@@ -20,6 +20,7 @@ from starlette.testclient import TestClient
 
 import httpapi
 from common.games.info_file import INFO_SCHEMA
+from common.games.tables import MODIFIED_KEY, SIZE_KEY
 from common.online import sources
 from common.security.http_client import Downloaded
 from tests.support.library import TempTree, fake_game, write_game
@@ -242,7 +243,8 @@ class MediaWriteTests(TempTree):
 
     def _recorded(self) -> dict:
         info = saved_record(self.folder / f"{FOLDER}.info")
-        return info["assets"][f"medias/(Wheel) {FOLDER}.png"]["source"]
+        source = info["assets"][f"medias/(Wheel) {FOLDER}.png"]["source"]
+        return {key: value for key, value in source.items() if key not in (SIZE_KEY, MODIFIED_KEY)}
 
     def test_the_catalog_s_hash_is_recorded_beside_the_source(self) -> None:
         # Without it nothing can prove this art is still the published art, so a later

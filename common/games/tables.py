@@ -39,6 +39,10 @@ ADDED_KEY = "added"
 # which is the game's VPS version.
 SOURCE_VERSION_KEY = "version"
 ALTERNATE_KEY = "alternate"
+# On a ledger entry: the file's size in bytes and its modified time (ns) when the entry was
+# last read against the bytes, so the next scan reads them again only when one has moved.
+SIZE_KEY = "bytes"
+MODIFIED_KEY = "modified"
 
 # Minted on the first rebuild that sees the file, and outlives its name - see
 # `adopted_entry`, which is what carries it across a rename.

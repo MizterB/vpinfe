@@ -15,7 +15,7 @@ from typing import Any
 from urllib.parse import parse_qs, urlparse
 
 from common.file_md5 import file_md5
-from common.games import identity_claims, info_codec, table_files, ties, unwritten
+from common.games import identity_claims, info_codec, media_records, table_files, ties, unwritten
 from common.games.info_migration import (
     FROM_CATALOG,
     GUIDE_ORIGIN,
@@ -34,8 +34,10 @@ from common.games.tables import (
     DEFAULT_TABLE_KEY,
     DETECT_KEYS,
     FORM_CONTAINED,
+    MODIFIED_KEY,
     PARSED_KEYS,
     SCRIPT_FOLDERS_KEY,
+    SIZE_KEY,
     SOURCE_VERSION_KEY,
     TABLE_FILENAME_KEY,
     TABLE_ID_KEY,
@@ -838,6 +840,8 @@ class MetaConfig:
                 source[SOURCE_VERSION_KEY] = version
             if alternate:
                 source[ALTERNATE_KEY] = True
+            if stamp := media_records.stamp_for(path, host):
+                source[SIZE_KEY], source[MODIFIED_KEY] = stamp
         source[ADDED_KEY] = utc_now_iso()
         self.data.setdefault(ASSETS_KEY, {})[key] = {"source": source}
         self.write_config()
