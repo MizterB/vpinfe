@@ -166,7 +166,6 @@ Runtime state written by VPinFE, not shown as a setting.
 | `match_new_games` | bool | `true` | When you add a game, finds it on the Virtual Pinball Spreadsheet by its folder name and fills in its title, maker, year, type and themes |
 | `update_game_details` | bool | `false` | When a newer spreadsheet downloads, copies its changes to the title, maker, year, type, themes and guides of your matched games. Your own edits stay. |
 | `get_media_for_new_games` | bool | `true` | When you add a game, downloads the media it is missing once it is matched, and takes its backglass image from its backglass file. Never replaces your media. |
-| `update_downloaded_media` | bool | `true` | Once a day, replaces media from VPinMediaDB when it has a newer version. Never touches your own media. |
 | `delete_pictures_older_than` | choice (0, 30, 90, 180, 365) | `0` | Once a day, deletes pictures older than this. Kept pictures stay. |
 | `pictures_kept_per_game` | choice (0, 1, 3, 5, 10) | `0` | Once a day, deletes a game's oldest pictures beyond this many. Kept ones stay. |
 | `keep_jobs_for` | choice (7, 30, 90, 365) | `30` | How far back Jobs reaches. Older jobs are removed. |
