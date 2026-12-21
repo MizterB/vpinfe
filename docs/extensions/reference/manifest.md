@@ -120,7 +120,7 @@ table is ignored.
 | key | Required | Default | what it is |
 |---|---|---|---|
 | `name` | yes | none | 2 to 40 characters: `a-z`, `0-9` and `_`, starting with a letter. Matches the directory |
-| `requires_platform` | yes | none | The platform ABI it was built against. This build offers `1`. Any other number is refused |
+| `requires_platform` | yes | none | The platform ABI it was built against. This build offers `1` and `2`; `2` is the one with `ctx.media_layouts`. Any other number is refused |
 | `display_name` | no | empty | A product name, shown as written in every language. Left out, it is `name` in its own `i18n/`, and then the extension's `name` |
 | `version` | yes | none | The extension's own version, starting with a number, such as `1.2.0`, at most 40 characters with no spaces. Shown and compared to the version a person trusted, never otherwise interpreted |
 | `author` | yes | none | Who made it, one line of 1 to 60 characters, with no control or direction-changing characters. Shown under the name in the page header and in the trust prompt |
