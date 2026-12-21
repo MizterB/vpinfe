@@ -378,7 +378,8 @@ def reread(game_dir: Path) -> None:
 
 
 def place_file(game_id: str, kind: str, table_id: str, source: Path,
-               origin: str = "user", md5: str = "", page: int = 1) -> dict:
+               origin: str = "user", md5: str = "", page: int = 1, version: str = "",
+               alternate: bool = False) -> dict:
     """Copy a file into the slot and answer with what now resolves. A `page` past 1 goes
     beside the page 1 the slot shows.
 
@@ -401,7 +402,7 @@ def place_file(game_id: str, kind: str, table_id: str, source: Path,
         raise service_errors.RefusedError(why(exc)) from exc
     # Recorded with who placed it, which is what lets a later media refresh tell its own
     # art from something hand-placed and leave the latter alone.
-    media_placement.record_origin(game_dir, written, origin, md5)
+    media_placement.record_origin(game_dir, written, origin, md5, version, alternate)
     return _wrote(game_dir, kind, written, game_id, table_id,
                   table_stem if table_id else None)
 
@@ -459,7 +460,8 @@ def fetch_file(game_id: str, kind: str, table_id: str, source: str, vps_id: str,
         except Exception as exc:
             raise service_errors.UnavailableError(why(exc)) from exc
         # Without the hash of the bytes written this art reads as hand-placed later.
-        return place_file(game_id, kind, table_id, staged, offer.source, done.md5)
+        return place_file(game_id, kind, table_id, staged, offer.source, done.md5,
+                          version=offer.ident)
 
 
 def move_page(game_id: str, kind: str, table_id: str, page: int, to: int) -> dict:

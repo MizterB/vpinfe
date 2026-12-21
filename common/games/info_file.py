@@ -14,6 +14,7 @@ import os
 from typing import Any
 from urllib.parse import parse_qs, urlparse
 
+from common.file_md5 import file_md5
 from common.games import identity_claims, info_codec, table_files, ties, unwritten
 from common.games.info_migration import (
     FROM_CATALOG,
@@ -29,11 +30,13 @@ from common.games.info_migration import (
 from common.games.tables import (
     ABSENT_SINCE_KEY,
     ADDED_KEY,
+    ALTERNATE_KEY,
     DEFAULT_TABLE_KEY,
     DETECT_KEYS,
     FORM_CONTAINED,
     PARSED_KEYS,
     SCRIPT_FOLDERS_KEY,
+    SOURCE_VERSION_KEY,
     TABLE_FILENAME_KEY,
     TABLE_ID_KEY,
     TABLE_PATH_KEY,
@@ -794,7 +797,8 @@ class MetaConfig:
         self.write_config()
 
     def add_asset(self, path: str, host: str, md5: str = "",
-                  identity: identity_claims.DeclaredIdentity | None = None) -> None:
+                  identity: identity_claims.DeclaredIdentity | None = None,
+                  version: str = "", alternate: bool = False) -> None:
         """Record a file we placed, against the path we wrote it to.
 
         Origin only. What kind of media it is and which table it belongs to are read
@@ -805,6 +809,11 @@ class MetaConfig:
         arriving from a named upstream record. A weaker claim never overwrites a stronger
         one already recorded, and an equal one does not either - the first witness keeps
         the record, so re-importing the same file does not churn the file.
+
+        Without an identity the entry carries `hash`, the md5 of the bytes on disk (read
+        here when the caller has none), so a later change to the file is always visible.
+        `version` is the placing source's own id for the file and is left out when it is
+        the hash; `alternate` says the person picked a file the source did not list first.
         """
         key = self._asset_key(path)
         if identity is not None and not identity.is_empty:
@@ -822,8 +831,13 @@ class MetaConfig:
                 return
         else:
             source = {"host": host}
+            md5 = md5 or file_md5(path)
             if md5:
                 source["hash"] = md5
+            if version and version.lower() != md5.lower():
+                source[SOURCE_VERSION_KEY] = version
+            if alternate:
+                source[ALTERNATE_KEY] = True
         source[ADDED_KEY] = utc_now_iso()
         self.data.setdefault(ASSETS_KEY, {})[key] = {"source": source}
         self.write_config()

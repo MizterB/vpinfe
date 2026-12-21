@@ -93,6 +93,25 @@ class Offer:
             return self.algorithm or "md5", self.digest
         return ("md5", self.md5) if self.md5 else ("", "")
 
+    @property
+    def ident(self) -> str:
+        """The id this file is held under in the ledger: the source's own version, else the
+        hash it publishes."""
+        return self.version or self.digest or self.md5
+
+    def matches(self, version: str, hashed: str = "") -> bool:
+        """Whether this is the file a ledger entry holds, by its version first and then its
+        hash. The same bytes under a new id are the same file, so a hash also matches."""
+        ids = {one.lower() for one in (self.ident, self.md5, self.digest) if one}
+        return any(one and one.lower() in ids for one in (version, hashed))
+
+    def comparable(self, version: str, hashed: str = "") -> bool:
+        """Whether this offer says enough to tell whether a ledger entry holds it: it names
+        a version and the entry has one, or it publishes an md5 the entry's hash can be
+        read against."""
+        return bool((version and self.version) or (hashed and self.md5)
+                    or (hashed and self.digest and self.algorithm.lower() in ("", "md5")))
+
 
 @dataclass(frozen=True)
 class Listed:
@@ -630,6 +649,35 @@ def ask(source: Source, kind: str, who: Mapping[str, Any], *,
     return found
 
 
+def is_alternate(offer: Offer, among: Iterable[Offer]) -> bool:
+    """Whether the source offers this file as one of several, not as its own first choice.
+    Only that source's own offers are weighed."""
+    return not offer.main and any(one.main for one in among if one.source == offer.source)
+
+
+def answer_for(source: Source, kind: str, who: Mapping[str, Any], *,
+               automatic: bool = False) -> list[Offer] | None:
+    """What the source offers for `kind`, or None unless that is a complete answer. An ask
+    that failed, timed out, was passed over, was told to wait, was held back by the
+    source's limit, or came back empty is not one, so nothing is concluded from it."""
+    from common.online import source_limits
+
+    if source.offers is None or kind not in source.kinds or passed_over(
+            source, automatic=automatic):
+        return None
+    try:
+        found = ask(source, kind, who, automatic=automatic)
+    except HostQuietError as exc:
+        source_limits.wait_until(source.id, exc.until - time.time())
+        logger.warning("Source %s said to wait", source.id)
+        return None
+    except Exception:
+        logger.warning("Source %s could not be asked for %s", source.id, kind,
+                       exc_info=True)
+        return None
+    return found or None
+
+
 def offers(kind: str, vps_id: str, enabled_ids: tuple[str, ...] | None = None, *,
            who: Mapping[str, Any] | None = None, automatic: bool = False) -> list[Offer]:
     """What every enabled catalog has for this kind, for this game.
@@ -641,21 +689,8 @@ def offers(kind: str, vps_id: str, enabled_ids: tuple[str, ...] | None = None, *
     """
     found: list[Offer] = []
     for source in catalogs(enabled_ids):
-        if kind not in source.kinds or source.offers is None:
-            continue
-        if passed_over(source, automatic=automatic):
-            continue
-        try:
-            found.extend(ask(source, kind, {**(who or {}), "vps_id": vps_id},
-                             automatic=automatic))
-        except HostQuietError as exc:
-            from common.online import source_limits
-
-            source_limits.wait_until(source.id, exc.until - time.time())
-            logger.warning("Source %s said to wait", source.id)
-        except Exception:
-            logger.warning("Source %s could not be asked for %s", source.id, kind,
-                           exc_info=True)
+        found.extend(answer_for(source, kind, {**(who or {}), "vps_id": vps_id},
+                                automatic=automatic) or [])
     return found
 
 

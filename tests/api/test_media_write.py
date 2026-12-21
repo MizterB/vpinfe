@@ -10,6 +10,7 @@ caller names a tier or learns what one is.
 
 from __future__ import annotations
 
+import hashlib
 import io
 import unittest
 from pathlib import Path
@@ -253,10 +254,13 @@ class MediaWriteTests(TempTree):
                          {"host": "vpinmediadb", "added": "",
                           "hash": "d41d8cd98f00b204e9800998ecf8427e"})
 
-    def test_a_source_that_publishes_no_hash_still_records_itself(self) -> None:
+    def test_a_source_that_publishes_no_hash_is_recorded_with_the_hash_of_what_was_written(
+            self) -> None:
         self._fetch("")
 
-        self.assertEqual(self._recorded() | {"added": ""}, {"host": "vpinmediadb", "added": ""})
+        self.assertEqual(self._recorded() | {"added": ""},
+                         {"host": "vpinmediadb", "added": "",
+                          "hash": hashlib.md5(b"\x89PNGfetched").hexdigest()})
 
     def test_a_slot_is_revalidated_rather_than_assumed_fresh(self) -> None:
         """The URL names a slot, so a replacement changes the bytes without changing

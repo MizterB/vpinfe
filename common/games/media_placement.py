@@ -416,9 +416,11 @@ def _renamed(spec: MediaSpec, path: Path, token: str | None, number: int, extens
 
 
 def record_origin(game_dir: str | Path, path: Path, host: str = "user",
-                  md5: str = "") -> None:
-    """Note who placed the file, so the surface can say so later. `md5` is the
-    publisher's own hash: while the file still matches it, the file is ours to update.
+                  md5: str = "", version: str = "", alternate: bool = False) -> None:
+    """Note who placed the file, so the surface can say so later. `md5` is the hash of the
+    bytes written (read from the file when the caller has none): while the file still
+    matches it, the file is the one that was placed. `version` is the source's own id for
+    it when that is not the hash, and `alternate` that it was one of the source's alternates.
     """
     game_dir = Path(game_dir)
     info = info_files.game_info_path(game_dir)
@@ -426,7 +428,8 @@ def record_origin(game_dir: str | Path, path: Path, host: str = "user",
         return
     try:
         from common.games.info_file import MetaConfig
-        MetaConfig(str(info)).add_asset(str(path), host, md5)
+        MetaConfig(str(info)).add_asset(str(path), host, md5, version=version,
+                                        alternate=alternate)
     except Exception:
         # The bytes are on disk and resolution never consults the ledger, so a failure
         # here costs provenance, not the file.

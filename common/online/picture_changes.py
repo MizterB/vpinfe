@@ -25,8 +25,11 @@ logger = logging.getLogger("vpinfe.common.online.picture_changes")
 
 ANSWER_PATH = CACHE_DIR / "picture-changes.json"
 SCHEMA = 1
-# What a change record holds, besides the file it describes.
+# What a change record holds, besides the file it describes. `version` is the newer file's
+# id where the source has one of its own, and `reason` is "newer" or "withdrawn"; a record
+# written without them reads as newer, by its hash.
 FIELDS = ("game_id", "vps_id", "name", "kind", "source", "size", "md5")
+OPTIONAL_FIELDS = ("version", "reason")
 
 _LOCK = threading.RLock()
 
@@ -69,22 +72,39 @@ def signature(path: Path) -> list[int]:
     return [found.st_size, found.st_mtime_ns]
 
 
-def record(changes: Iterable[Mapping[str, Any]]) -> None:
+def identity(one: Mapping[str, Any]) -> str:
+    """What names the newer file in a change: the source's own id for it, else its hash."""
+    return str(one.get("version") or one["md5"])
+
+
+def record(changes: Iterable[Mapping[str, Any]],
+           unusual: Mapping[str, Mapping[str, int]] | None = None) -> None:
     """Keep these as the answer, replacing the last. A check that found none keeps an empty
-    one, which is how the pictures it once found stop being offered.
+    one, which is how the pictures it once found stop being offered. `unusual` is each source
+    one check flagged a sudden share of its files from, as `{"changed": n, "of": total}`.
 
     Each carries `FIELDS`, and `folder`, `path` and `have`: where the file is and the hash of
     what VPinFE placed, which is how a later read knows it is still unchanged. `stamp`, the
     file's `signature` when it was checked, lets a read of every game's changes skip hashing
     a file that has not been touched."""
     body = {"schema": SCHEMA, "checked_at": timestamps.utc_now_iso(),
-            "changes": [dict(one) for one in changes]}
+            "changes": [dict(one) for one in changes],
+            "unusual": {host: dict(counts) for host, counts in (unusual or {}).items()}}
     with _LOCK:
         try:
             ANSWER_PATH.parent.mkdir(parents=True, exist_ok=True)
             write_atomic(ANSWER_PATH, lambda out: json.dump(body, out))
         except OSError:
             logger.warning("Could not write %s", ANSWER_PATH, exc_info=True)
+
+
+def unusual() -> dict[str, dict[str, int]]:
+    """The sources the last check flagged a sudden share of the library's files from: how many
+    changed, out of how many it has. Empty where the check found nothing odd."""
+    found = _read().get("unusual")
+    return {str(host): {"changed": int(counts.get("changed", 0)), "of": int(counts.get("of", 0))}
+            for host, counts in found.items() if isinstance(counts, dict)} \
+        if isinstance(found, dict) else {}
 
 
 def checked_at() -> str:
@@ -103,7 +123,7 @@ def set_aside(one: Mapping[str, Any], marks: vps_marks.Marks) -> bool:
     Mine on this version of it, or the game ignored."""
     at = key(str(one["vps_id"]), str(one["kind"]))
     return (marks.ignored(vps_marks.UPDATES, at)
-            or marks.ignored(vps_marks.VERSION, at, str(one["md5"]))
+            or marks.ignored(vps_marks.VERSION, at, identity(one))
             or marks.game_ignored(str(one["vps_id"])))
 
 
@@ -130,7 +150,9 @@ def pending(game_id: str = "", marks: vps_marks.Marks | None = None) -> list[dic
     if not kept or not sources.enabled(vpinmediadb.SOURCE):
         return []
     marks = marks or vps_marks.read()
-    return [{**{name: one[name] for name in FIELDS}, "id": key(one["vps_id"], one["kind"])}
+    return [{**{name: one[name] for name in FIELDS},
+             **{name: one[name] for name in OPTIONAL_FIELDS if name in one},
+             "id": key(one["vps_id"], one["kind"])}
             for one in kept
             if (not game_id or one["game_id"] == game_id)
             and not set_aside(one, marks) and _unchanged(one, exact=bool(game_id))]
