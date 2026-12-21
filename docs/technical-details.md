@@ -163,6 +163,7 @@ Runtime state written by VPinFE, not shown as a setting.
 | Key | Type | Default | Description |
 | --- | --- | --- | --- |
 | `refresh_minutes` | choice (0, 60, 360, 1440) | `0` | Reloads every game folder on this schedule, so games added or removed outside VPinFE show up on their own. Slow over a network share. |
+| `download_spreadsheet` | choice (never, daily, weekly, monthly) | `daily` | Downloads the latest copy on this schedule. Matching, game details and new VPS releases all read it. |
 | `match_new_games` | bool | `true` | When you add a game, finds it on the Virtual Pinball Spreadsheet by its folder name and fills in its title, maker, year, type and themes |
 | `update_game_details` | bool | `false` | When a newer spreadsheet downloads, copies its changes to the title, maker, year, type, themes and guides of your matched games. Your own edits stay. |
 | `get_media_for_new_games` | bool | `true` | When you add a game, downloads the media it is missing once it is matched, and takes its backglass image from its backglass file. Never replaces your media. |
@@ -172,7 +173,6 @@ Runtime state written by VPinFE, not shown as a setting.
 | `keep_jobs_for` | choice (7, 30, 90, 365) | `30` | How far back Jobs reaches. Older jobs are removed. |
 | `ask_where_new_games_go` | bool | `true` | On, adding a game asks which folder it goes to. Off, it goes to the folder marked for them. |
 | `new_games_location` | string |  | One of the library's folders |
-| `download_spreadsheet` | choice (never, daily, weekly, monthly) | `daily` | Downloads the latest copy on this schedule. Matching, game details and new VPS releases all read it. |
 | `show_updates` | bool | `true` | Shows the menu number, the Updates shelf and the notices on a game |
 
 ### `presentation`
@@ -250,8 +250,8 @@ Runtime state written by VPinFE, not shown as a setting.
 | `preferred_sound` | choice (auto, mp3, ogg) | `auto` | The format Convert starts with for sounds. Automatic follows its advice. |
 | `preferred_quality` | choice (standard, high) | `standard` | High is sharper, in larger files |
 | `keep_originals` | choice (auto, keep, discard) | `auto` | Whether Convert copies each original to Backups first. Automatic keeps them. |
-| `manufacturer_logos_dir` | string |  | Put one image per manufacturer here, named for the manufacturer |
 | `wheelset` | string |  | Shows an alternate wheel style, from a folder under medias/wheels/ in each game. A game without it keeps its own wheel. A theme can override this. |
+| `manufacturer_logos_dir` | string |  | Put one image per manufacturer here, named for the manufacturer |
 
 ### `device`
 
