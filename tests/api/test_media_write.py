@@ -20,6 +20,7 @@ from starlette.testclient import TestClient
 import httpapi
 from common.games.info_file import INFO_SCHEMA
 from common.online import sources
+from common.security.http_client import Downloaded
 from tests.support.library import TempTree, fake_game, write_game
 from tests.support.saved import saved_record
 from tests.support.skips import needs_posix_permissions
@@ -227,11 +228,12 @@ class MediaWriteTests(TempTree):
                                     url="https://example.invalid/wheel.png",
                                     kind="wheel", size="", md5=md5)
 
-        def staged(url: str, path) -> None:
+        def staged(url: str, path, **_: object) -> Downloaded:
             Path(path).write_bytes(b"\x89PNGfetched")
+            return Downloaded(size=len(b"\x89PNGfetched"), md5=md5)
 
         with patch("common.online.sources.url_for", return_value=offer), \
-                patch("common.security.http_client.download_file", staged):
+                patch("common.security.http_client.download_checked", staged):
             response = self.client.post(
                 f"/games/{GAME_ID}/media/wheel/fetch",
                 json={"source": "vpinmediadb", "vps_id": "abc", "size": ""})

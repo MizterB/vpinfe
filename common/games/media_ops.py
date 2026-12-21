@@ -363,7 +363,10 @@ def displaced(game_id: str, kind: str, filename: str, table_id: str = "",
 
 def _wrote(game_dir: Path, kind: str, written: Path, game_id: str,
            table_id: str, table_stem: str | None) -> dict:
+    from common.online import sources
+
     reread(game_dir)
+    sources.game_changed(game_id)
     entries = media_service.media_map(game_dir, _prefix(game_id, table_id), table_stem)
     return {"written": written.name, "media": {kind: entries[kind]}}
 
@@ -433,25 +436,30 @@ def fetch_file(game_id: str, kind: str, table_id: str, source: str, vps_id: str,
     matcher got wrong, is exactly when the art has to come from another entry.
     """
     import tempfile
+    from urllib.parse import urlsplit
 
     from common.online import sources
-    from common.security.http_client import download_file
+    from common.security.http_client import CEILINGS, download_checked
 
-    offer = sources.url_for(source, kind, vps_id, size, sources.enabled_ids())
-    if offer is None:
+    offer = sources.url_for(source, kind, vps_id, size, sources.enabled_ids(),
+                            who={"game_id": game_id})
+    held = sources.get(source)
+    if offer is None or not offer.url or held is None:
         raise service_errors.NotFoundError(
             t("error.games.source_lacks_media"),
             details={"source": source, "vps_id": vps_id, "kind": kind, "size": size})
     with tempfile.TemporaryDirectory() as staging:
-        staged = Path(staging) / Path(offer.url).name
+        staged = Path(staging) / Path(urlsplit(offer.url).path).name
+        algorithm, wanted = offer.check
         try:
-            download_file(offer.url, staged)
+            done = download_checked(
+                offer.url, staged, hosts=held.hosts, size=offer.length,
+                ceiling=CEILINGS.get(media_family(kind), CEILINGS["video"]), digest=wanted,
+                algorithm=algorithm)
         except Exception as exc:
             raise service_errors.UnavailableError(why(exc)) from exc
-        # Stamped with the source and the source's own hash. Without the hash this art is
-        # indistinguishable from hand-placed later, so a refresh would leave it untouched
-        # forever - the bulk downloader has always recorded one.
-        return place_file(game_id, kind, table_id, staged, offer.source, offer.md5)
+        # Without the hash of the bytes written this art reads as hand-placed later.
+        return place_file(game_id, kind, table_id, staged, offer.source, done.md5)
 
 
 def move_page(game_id: str, kind: str, table_id: str, page: int, to: int) -> dict:

@@ -29,6 +29,7 @@ from common.online import picture_changes, sources, vpinmediadb, vps_marks, vpsd
 from common.online.vpsdb import VPSdb
 from common.online.vpsdb_media import VPSMediaDownloader
 from common.runtime import job_details, jobs
+from common.security.http_client import Downloaded
 from tests.api.test_backglass_picture import _directb2s
 from tests.support.library import TempTree, fake_game, game_info, write_game
 from tests.support.skips import needs_posix_permissions
@@ -38,7 +39,7 @@ OTHER = "Eight Ball (Bally 1977)"
 
 
 def _url(name: str) -> str:
-    return f"https://media.invalid/{name}"
+    return f"https://github.com/media/{name}"
 
 
 # Largest first, the way the catalog lists them, so taking the first offer is visibly
@@ -77,6 +78,7 @@ class _Library(TempTree):
                 patch("common.games.game_repository.catalog", return_value=self.games),
                 patch("common.games.game_repository.refresh_game"),
                 patch("common.security.http_client.download_file", self.downloads),
+                patch("common.security.http_client.download_checked", self._checked),
                 patch.object(vpinmediadb, "_MANIFEST", MANIFEST),
                 patch.object(media_fill, "get_ini_config", return_value=self.config),
                 patch.object(picture_changes, "get_ini_config", return_value=self.config),
@@ -87,6 +89,13 @@ class _Library(TempTree):
                 patch("socket.socket.connect", side_effect=OSError("offline"))):
             patcher.start()
             self.addCleanup(patcher.stop)
+
+    def _checked(self, url: str, dest: Path, *, digest: str = "", **_: Any) -> Downloaded:
+        """`download_checked` with the network replaced: the bytes are the url, and the hash
+        is the one the offer asked for."""
+        self.downloads(url, dest)
+        data = Path(dest).read_bytes()
+        return Downloaded(size=len(data), md5=digest or hashlib.md5(data).hexdigest())
 
     def game(self, name: str, vps_id: str, **medias: bytes) -> Path:
         game_id = f"id{len(self.games):09d}"
@@ -146,6 +155,22 @@ class FillTests(_Library):
         placed = self.placed()
         self.assertEqual(placed["wheel.png"], "mine")
         self.assertNotIn(f"(Wheel) {OTHER}.png", placed)
+
+    def test_a_slot_filled_while_its_file_downloads_is_not_overwritten(self) -> None:
+        """Protects: (a) a file a person or another tool put there after the fill began."""
+        def meanwhile(url: str, path: Path) -> None:
+            _downloaded(url, path)
+            if url == _url("wheel.png"):
+                (self.folder / "medias").mkdir(exist_ok=True)
+                (self.folder / "medias" / "wheel.png").write_bytes(b"theirs")
+
+        self.downloads.side_effect = meanwhile
+
+        media_fill.fill([self.folder])
+
+        placed = self.placed()
+        self.assertEqual(placed["wheel.png"], "theirs")
+        self.assertNotIn(f"(Wheel) {FOLDER}.png", placed)
 
     def test_a_slot_an_active_set_answers_is_left_alone(self) -> None:
         self.sets = {"wheel": "Classic"}
@@ -667,9 +692,6 @@ class _Replaced(_Library):
                        return_value=REPLACED)
         self.load = loaded.start()
         self.addCleanup(loaded.stop)
-        replaced = patch("common.online.vpsdb_media.download_file", self.downloads)
-        replaced.start()
-        self.addCleanup(replaced.stop)
 
     def ours(self, name: str, data: bytes, recorded: bytes | None = None) -> Path:
         path = self.folder / "medias" / name

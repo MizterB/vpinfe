@@ -15,7 +15,7 @@ from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, NamedTuple
-from urllib.parse import urlencode
+from urllib.parse import urlencode, urlsplit
 
 from common.config.config_access import MediaConfig, cfg_bool
 from common.config.config_store import ConfigStore
@@ -110,9 +110,10 @@ def _reachable() -> tuple[str, ...]:
 
     live = []
     for source in sources.catalogs(sources.enabled_ids()):
-        if source.reachable():
+        state = source.status()
+        if state == sources.READY:
             live.append(source.id)
-        else:
+        elif state == sources.UNREACHABLE:
             logger.warning("%s could not be reached, so nothing is fetched from it "
                            "this time", source.name)
     return tuple(live)
@@ -122,7 +123,8 @@ def _unanswered(live: tuple[str, ...]) -> list[str]:
     from common.online import sources
 
     return [source.name for source in sources.catalogs(sources.enabled_ids())
-            if source.id not in live]
+            if source.id not in live
+            and (source.state is None or source.state() == sources.UNREACHABLE)]
 
 
 def _size(kind: str, media: MediaConfig) -> str:
@@ -163,23 +165,34 @@ def _held_as_another_kind(game: Any, kind: str, md5: str) -> bool:
 
 def _fetch(game_id: str, kind: str, vps_id: str, size: str, live: tuple[str, ...],
            game: Any = None) -> bool | None:
-    """Put the source's file in the slot. False when no source has one, and None, with
-    nothing downloaded, where the game already holds that file under another kind: the
-    hash a ledger entry records is a check here, not a store."""
+    """Put the source's file in the slot. False when no source has one, and None where the
+    game already holds that file under another kind (nothing is downloaded) or the slot was
+    filled while this downloaded (nothing is placed). The hash a ledger entry records is a
+    check here, not a store."""
     from common.games import media_ops
     from common.online import sources
-    from common.security.http_client import download_file
+    from common.security.http_client import CEILINGS, download_checked
 
-    offers = sources.offers(kind, vps_id, live)
+    offers = [one for one in sources.offers(kind, vps_id, live, who={"game_id": game_id},
+                                            automatic=True) if one.url]
     if not offers:
         return False
     offer = next((one for one in offers if one.size == size), offers[0])
     if game is not None and offer.md5 and _held_as_another_kind(game, kind, offer.md5):
         return None
+    source = sources.get(offer.source)
+    assert source is not None
+    algorithm, wanted = offer.check
     with tempfile.TemporaryDirectory() as staging:
-        staged = Path(staging) / Path(offer.url).name
-        download_file(offer.url, staged)
-        media_ops.place_file(game_id, kind, "", staged, offer.source, offer.md5)
+        staged = Path(staging) / Path(urlsplit(offer.url).path).name
+        done = download_checked(
+            offer.url, staged, hosts=source.hosts, size=offer.length,
+            ceiling=CEILINGS.get(media_family(kind), CEILINGS["video"]), digest=wanted,
+            algorithm=algorithm)
+        # Another tool may have filled the slot while this downloaded: it is theirs.
+        if kind not in _gaps(game_id):
+            return None
+        media_ops.place_file(game_id, kind, "", staged, offer.source, done.md5)
     return True
 
 
@@ -369,7 +382,8 @@ def plan(game_ids: Iterable[str] | None = None) -> dict[str, Any]:
                 available[kind] += 1
                 local[kind] += 1
                 continue
-            if vps_id and live and sources.offers(kind, vps_id, live):
+            if vps_id and live and sources.offers(kind, vps_id, live,
+                                                   who={"game_id": game_id}):
                 available[kind] += 1
     return {"games": len(scope), "unmatched": unmatched,
             "sources": [source.name for source in enabled],
@@ -420,7 +434,8 @@ def _offered() -> dict[str, dict[str, _Gap]]:
             vps_id = matched[row["game_id"]]
             if not vps_id:
                 continue
-            if offers := sources.offers(row["kind"], vps_id, live):
+            if offers := sources.offers(row["kind"], vps_id, live,
+                                         who={"game_id": row["game_id"]}):
                 size = _size(row["kind"], media)
                 out.setdefault(row["kind"], {})[row["game_id"]] = _Gap(
                     vps_id, len(offers), str(row.get("game") or ""),
@@ -576,15 +591,17 @@ class Stale:
 
 def _stale(game_id: str, game: Any, vps_id: str, wanted: set[str],
            live: tuple[str, ...], media: MediaConfig) -> list[Stale]:
-    """This game's stale art. Files are hashed only where the recorded hash is gone from
-    the catalog."""
+    """This game's stale art: what the built-in catalog placed and has since replaced. Files
+    are hashed only where the recorded hash is gone from the catalog. No other source's
+    files are replaced."""
     from common.games import asset_origin, media_lens
-    from common.online import sources
+    from common.online import sources, vpinmediadb
     from common.online.vpsdb_media import file_md5
 
     game_dir = Path(str(game.full_path_game))
     recorded = {path: source for path, source in asset_origin.sources(game_dir).items()
-                if source.get("hash") and source.get("host") in live}
+                if source.get("hash") and source.get("host") == vpinmediadb.SOURCE.id
+                and source.get("host") in live}
     # An empty id would list every game's rows against this folder's ledger.
     if not vps_id or not game_id or not recorded:
         return []
@@ -613,18 +630,27 @@ def _stale(game_id: str, game: Any, vps_id: str, wanted: set[str],
 
 def _replace(game: Any, stale: Stale) -> bool:
     """Put the replacement over the file and record it. False when the download fails."""
+    from common.atomic_write import staged_for
     from common.games import media_placement
-    from common.online.vpsdb_media import replace_file
+    from common.online import sources
+    from common.security.http_client import CEILINGS, download_checked
 
     game_dir = Path(str(game.full_path_game))
+    source = sources.get(stale.offer.source)
+    algorithm, wanted = stale.offer.check
     try:
-        replace_file(stale.offer.url, game_dir / stale.path)
+        if source is None:
+            raise ValueError(stale.offer.source)
+        with staged_for(game_dir / stale.path) as staged:
+            done = download_checked(
+                stale.offer.url, staged, hosts=source.hosts, size=stale.offer.length,
+                ceiling=CEILINGS.get(media_family(stale.kind), CEILINGS["video"]),
+                digest=wanted, algorithm=algorithm)
     except Exception as exc:
         logger.warning("Updating art: could not replace %s for %s: %s", stale.kind,
                        game.game_dir_name, exc)
         return False
-    media_placement.record_origin(game_dir, game_dir / stale.path, stale.host,
-                                  stale.offer.md5)
+    media_placement.record_origin(game_dir, game_dir / stale.path, stale.host, done.md5)
     return True
 
 
