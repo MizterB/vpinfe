@@ -440,8 +440,8 @@ class Library:
     def media_file(self, game_id: str, table_id: str | None, kind: str) -> tuple[bytes, str]:
         return self._client.media_file(game_id, table_id or "", kind)
 
-    def media_sources(self) -> list[dict]:
-        return self._client.media_sources()
+    def media_sources(self, fillable: bool = False) -> list[dict]:
+        return self._client.media_sources(fillable)
 
     def update_media(self, game_id: str | None = None, confirmed: bool = False) -> dict:
         """Update one game's changed files, or the library's. Returns the job to watch."""

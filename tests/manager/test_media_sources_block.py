@@ -119,6 +119,25 @@ class TheSwitches(_Offloaded):
         self.assertEqual(["one"], [one["id"] for one in block.found])
 
 
+class FillThemNow(_Offloaded):
+    async def test_it_starts_one_job_for_that_source_and_draws_the_list_again_after(self) -> None:
+        block = _block(_source("one", fillable_games=3))
+        block.library.media_sources.return_value = [_source("one", fillable_games=0)]
+        client = MagicMock()
+
+        async def got(start: Any, state: Any, then: Any) -> None:
+            start()
+            await then()
+
+        with patch.object(media_sources, "ApiClient", return_value=client), \
+                patch.object(media_sources.media_fill, "get", new=got):
+            await block.fill("one")
+
+        client.fill_from_source.assert_called_once_with("one")
+        self.assertEqual(0, block.found[0]["fillable_games"])
+        block.redraw.assert_called_once()
+
+
 class TheKindsLine(unittest.TestCase):
     def test_the_kinds_are_named_as_the_kinds_block_names_them(self) -> None:
         self.assertEqual("Wheel, Logo, Table Audio",

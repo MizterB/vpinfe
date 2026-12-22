@@ -37,6 +37,8 @@ VPX = "vpx-drive"
 UNITS = frozenset({"cm", "in"})
 # What a heading shows when the name it would show is empty: a state, as a value is.
 STATES = frozenset({"No name"})
+# A source whose own name is written in lower case.
+BRANDS = frozenset({"vpxmedia"})
 # A hyphenated id in the shape it was saved in is data, not a label. A device's own name
 # is data too, whatever its shape, and is read from the instance (`device_names`).
 _IDENTIFIER = re.compile(r"[a-z0-9]+(-[a-z0-9]+)+")
@@ -415,7 +417,7 @@ class ManagerPagesDrive(unittest.TestCase):
         self.assertGreater(len(words), 100, "an empty sweep passes and measures nothing")
         off = {f"{kind}: {text}": sorted(where)[:2] for (kind, text), where in words.items()
                if text != field_label(text)
-                  and not text[0].isdigit() and text not in UNITS | STATES
+                  and not text[0].isdigit() and text not in UNITS | STATES | BRANDS
                   | self.seen["device_names"]
                   and not _IDENTIFIER.fullmatch(text)}
         self.assertEqual({}, off)

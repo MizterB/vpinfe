@@ -17,6 +17,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, NamedTuple
 from urllib.parse import urlencode
 
+from common import service_errors
 from common.config.config_access import MediaConfig, cfg_bool
 from common.config.config_store import ConfigStore
 from common.config.paths import get_ini_config
@@ -543,6 +544,43 @@ def offered_games() -> dict[str, list[str]]:
     return {kind: sorted(games) for kind, games in _offered().items()}
 
 
+def offered_by_source() -> dict[str, list[tuple[str, str]]]:
+    """`_offered` by the source whose file filling the slot would take: source id to the
+    (game id, kind) slots it fills, in the order the games are held. Makes no request.
+    A slot the game's own file fills, and a folder file over the size a fill takes, are not
+    counted, since the fill passes both over."""
+    out: dict[str, list[tuple[str, str]]] = {}
+    for kind, games in _offered().items():
+        ceiling = CEILINGS.get(media_family(kind), CEILINGS["video"])
+        for game_id, gap in games.items():
+            if kind in _LOCAL and _LOCAL[kind][0](game_id):
+                continue
+            if gap.offer.index_key and gap.offer.length > ceiling:
+                continue
+            out.setdefault(gap.offer.source, []).append((game_id, kind))
+    return out
+
+
+def fillable_games() -> dict[str, int]:
+    """How many games each source would fill, or nothing where that cannot be worked out,
+    so a failed count never hides the list it decorates."""
+    try:
+        return {one: len({game for game, _ in slots})
+                for one, slots in offered_by_source().items()}
+    except Exception:
+        logger.warning("Could not count what the sources would fill", exc_info=True)
+        return {}
+
+
+def start_for_source(source_id: str) -> jobs.Job:
+    """Fill every slot this source has the file for now, as one job with one Undo. Raises
+    NotFoundError where it has none, since an empty slot list would fill the library."""
+    slots = offered_by_source().get(source_id, [])
+    if not slots:
+        raise service_errors.NotFoundError(t("error.media_fill.nothing_from_source"))
+    return start(slots=slots)
+
+
 def from_sources(job: jobs.Job | None) -> None:
     """Name the sources a fill draws from on the job, in the order they are asked, with the
     first one's address as its link."""
@@ -550,7 +588,7 @@ def from_sources(job: jobs.Job | None) -> None:
 
     if job is None:
         return
-    asked = [one for one in sources.catalogs(sources.enabled_ids())
+    asked = [one for one in sources.catalogs(sources.filling_ids())
              if one.status() != sources.NEEDS_SETUP]
     if asked:
         job.source = {"name": ", ".join(one.name for one in asked), "link": asked[0].url}

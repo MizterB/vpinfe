@@ -398,7 +398,8 @@ def _answer_key(source_id: str, who: Mapping[str, Any]) -> tuple[str, str, str, 
 
 def _asking(source: Source) -> Callable[[dict, str], list[Offer]]:
     """`offers` for a source that declares only `offers_all`: its answer for the game, held
-    for an hour, cut to the kind."""
+    for an hour, cut to the kind.  Inside `cached_only` the source is still asked, since only
+    it knows what it holds, and the answer is not kept."""
     ask = source.offers_all
     assert ask is not None
 
@@ -412,7 +413,7 @@ def _asking(source: Source) -> Callable[[dict, str], list[Offer]]:
                 return list(held[1].get(kind) or [])
             _answers.pop(key, None)
         if not may_fetch():
-            return []
+            return list(ask(dict(who)).get(kind) or [])
         answer = ask(dict(who))
         with _lock:
             _answers[key] = (now, answer)

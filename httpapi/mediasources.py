@@ -10,21 +10,19 @@ an install that turned one off can see that it did.
 
 from __future__ import annotations
 
-import logging
-
-from fastapi import APIRouter, Query, Request
+from fastapi import APIRouter, Query, Request, Response
 from starlette.responses import FileResponse
 
 from common import service_errors
+from common.games import media_fill
 from common.i18n import t
 from common.media import folder_browse
 from common.online import offer_files, source_notices, sources
 
+from . import jobs as jobs_api
 from . import models, scopes
 from .auth import ForbiddenError, caller_is_local, requires
 from .responses import LIBRARY_FILE
-
-logger = logging.getLogger("vpinfe.httpapi.mediasources")
 
 router = APIRouter(prefix="/media-sources", tags=["media-sources"])
 
@@ -44,7 +42,7 @@ def _trouble(source: sources.Source) -> tuple[str, str]:
     return sources.READY, ""
 
 
-def _entry(source: sources.Source) -> dict:
+def _entry(source: sources.Source, fillable: int = 0) -> dict:
     status, notice = _trouble(source)
     # A source that comes with VPinFE is shown as its own, except while it waits for
     # something only its extension's page can take.
@@ -55,7 +53,7 @@ def _entry(source: sources.Source) -> dict:
             "extension": extension, "key": key,
             "always_on": source.always_on, "versions": source.versions,
             "catalog": source.hands_files, "status": status, "notice": notice,
-            "folders": source.files is not None}
+            "folders": source.files is not None, "fillable_games": fillable}
 
 
 def _in_order() -> list[sources.Source]:
@@ -67,15 +65,26 @@ def _in_order() -> list[sources.Source]:
 
 @router.get("", summary="The online sources this install knows",
             dependencies=[requires(scopes.VPS_READ)])
-def list_sources() -> models.MediaSourceList:
+def list_sources(fillable: bool = Query(False)) -> models.MediaSourceList:
     """Every source, and whether it is one of the ones being asked. The ones core fetches
     from come first, in the order they are asked.
 
     Disabled ones are listed rather than hidden, because "why is that catalog not
     coming up" is answered by seeing it sitting there switched off.
     """
+    counts = media_fill.fillable_games() if fillable else {}
     return models.MediaSourceList.model_validate(
-        {"sources": [_entry(one) for one in _in_order()]})
+        {"sources": [_entry(one, counts.get(one.id, 0)) for one in _in_order()]})
+
+
+@router.post("/{source_id}/fill", summary="Fill what one source has for games already here",
+             status_code=202, dependencies=[requires(scopes.GAMES_WRITE)])
+def fill_from_source(response: Response, source_id: str) -> models.JobResource:
+    """Accepted, not done. One job fills every empty slot the source has a file for, from
+    what it holds now, and never replaces a file. The job can be undone as a whole."""
+    job = media_fill.start_for_source(source_id)
+    response.headers["Location"] = f"/api/v1/jobs/{job.id}"
+    return models.JobResource(**jobs_api.resource(job))
 
 
 @router.get("/changes", summary="Which games' online offers have moved since a version",

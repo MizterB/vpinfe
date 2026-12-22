@@ -995,7 +995,8 @@ class _Slot(_OnlineTab, _OneFile):
         # Held: an ongoing notification never times out, so one nothing dismisses
         # outlives the answer it was waiting for.
         fetching = ui.notification(
-            t("manager.mediasource.fetching", source_name=source_name),
+            t("manager.mediasource.copying" if offer.get("index_key")
+              else "manager.mediasource.fetching", source_name=source_name),
             spinner=True, timeout=None)
         try:
             await run.io_bound(self.library.fetch_media, self.game_id, self.destination,

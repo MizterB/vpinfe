@@ -73,7 +73,7 @@ class TheApi(_Registered):
             {"id": ID, "name": "Made Up", "url": "https://example.invalid/", "enabled": True,
              "kinds": ["wheel"], "extension": "", "key": "", "always_on": False,
              "versions": True, "catalog": True, "status": "ready", "notice": "",
-             "folders": False},
+             "folders": False, "fillable_games": 0},
             self.listed())
 
     def test_the_catalogs_are_listed_first_and_the_spreadsheet_has_no_switch(self) -> None:

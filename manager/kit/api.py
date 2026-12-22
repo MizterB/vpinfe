@@ -1049,8 +1049,13 @@ class ApiClient:
         self._answered(response)
         return response.content, response.headers.get("content-type", "")
 
-    def media_sources(self) -> list[dict]:
-        """The online catalogs this install knows, and which are being asked."""
+    def media_sources(self, fillable: bool = False) -> list[dict]:
+        """The online catalogs this install knows, and which are being asked. With
+        `fillable`, each says how many games already here lack media it has, which reads
+        the library."""
+        if fillable:
+            return list(self._get("/media-sources?fillable=true",
+                                  _LIBRARY_TIMEOUT).get("sources") or [])
         return list(self._get("/media-sources").get("sources") or [])
 
     def source_offers(self, extension: str, key: str, kind: str, game_id: str,
@@ -1938,6 +1943,11 @@ class ApiClient:
         return self._post("/library/media/fill", {
             "game_ids": game_ids, "kinds": kinds,
             "slots": [{"game_id": game_id, "kind": kind} for game_id, kind in slots]})
+
+    def fill_from_source(self, source_id: str) -> dict:
+        """Fill every empty slot one source has a file for. Returns the job to watch."""
+        return self._post(f"/media-sources/{quote(source_id, safe='')}/fill", {},
+                          _LIBRARY_TIMEOUT)
 
     def update_media(self, game_id: str | None = None, confirmed: bool = False) -> dict:
         """Update the changed files of one game, or of the library. Returns the job."""
