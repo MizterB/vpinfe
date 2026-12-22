@@ -553,6 +553,10 @@ class Online:
             self._failed_line(t("manager.mediasource.sources_failed"),
                               RuntimeError(self.found.offers_error))
         for source in self._from_extensions():
+            if source.get("status") == "needs_setup":
+                self._setup_line(source)
+                drew = True
+                continue
             one = said.get(str(source["id"]))
             if one is None:
                 self._failed_line(
@@ -569,6 +573,13 @@ class Online:
             else:
                 drew = self._source_section(source, each, who) or drew
         return drew
+
+    @staticmethod
+    def _setup_line(source: dict[str, Any]) -> None:
+        with ui.row().classes("items-center gap-2 no-wrap"):
+            ui.label(t("manager.mediasource.needs_setup", source_name=source["name"]))
+            panel.link(t("manager.settings.sources_set_up"),
+                       to=ext_page.address(source["extension"]))()
 
     @staticmethod
     def _failed_line(said: str, exc: Exception) -> None:

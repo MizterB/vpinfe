@@ -8,7 +8,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 from common.settings import config_service
 from manager.kit import panel
-from manager.settings import sections, settings, shelves
+from manager.settings import media_sources, sections, settings, shelves
 from tests.support.regions import Immediate
 
 MARKERS = {panel.HEADING: "heading", panel.LEDE: "lede", panel.ASIDE: "note",
@@ -147,11 +147,10 @@ class TheDiscoveryPage(_Offloaded):
         await self._page(library or _library({}, *known))
         return _outline(self.drawn)
 
-    async def test_the_updates_come_first_then_the_shelves_then_the_sources(self) -> None:
+    async def test_the_updates_come_first_then_the_shelves_and_nothing_else(self) -> None:
         shown = await self._draw(EXTENSION, VPINMEDIADB)
 
-        self.assertEqual(["Updates", "Show Updates", "note", "Home Shelves", "lede", "full",
-                          "Sources", "VPinMediaDB", "note", "rule", "Example Files"],
+        self.assertEqual(["Updates", "Show Updates", "note", "Home Shelves", "lede", "full"],
                          shown)
 
     async def test_the_spreadsheet_is_not_on_this_page(self) -> None:
@@ -172,47 +171,6 @@ class TheDiscoveryPage(_Offloaded):
         block = state[shelves.KEY]
         self.assertEqual(["new"], block.off)
         library.manager_policy.assert_not_called()
-
-    async def test_the_catalog_is_first_with_a_line_under_it_and_a_rule_between_sources(
-            self) -> None:
-        shown = await self._draw(EXTENSION, VPINMEDIADB)
-
-        sources = shown[shown.index("Sources") + 1:]
-        self.assertEqual(["VPinMediaDB", "note", "rule", "Example Files"], sources)
-
-    async def test_one_source_has_no_rule_after_it(self) -> None:
-        shown = await self._draw(VPINMEDIADB)
-
-        self.assertEqual(["VPinMediaDB", "note"], shown[shown.index("Sources") + 1:])
-
-    async def test_the_catalog_line_is_the_words_for_it(self) -> None:
-        await self._page(_library({}, VPINMEDIADB))
-        entries = self.drawn
-        [catalog] = [at for at, entry in enumerate(entries) if entry[0] == "VPinMediaDB"]
-
-        self.assertIs(panel.ASIDE, entries[catalog + 1][0])
-        with patch.object(panel, "line") as said:
-            entries[catalog + 1][1]()
-        self.assertEqual("Images and videos for matched games", said.call_args.args[0])
-
-    async def test_sources_that_cannot_be_read_are_said_and_the_updates_stay(self) -> None:
-        library = _library({}, VPINMEDIADB)
-        library.media_sources.side_effect = OSError("down")
-
-        shown = await self._draw(library=library)
-
-        self.assertIn("Show Updates", shown)
-        self.assertEqual("full", shown[-1])
-
-    async def test_the_sources_switches_write_hidden_sources(self) -> None:
-        library = _library({}, VPINMEDIADB)
-        with patch.object(panel, "switch") as switch:
-            await self._page(library)
-        [*_, (_, on_change)] = [call.args for call in switch.call_args_list]
-
-        await on_change(MagicMock(value=False))
-
-        library.put_library_policy.assert_called_once_with({"hidden_sources": ["vpinmediadb"]})
 
     async def test_the_update_count_switch_is_on_and_counts_again_once_it_is_written(
             self) -> None:
@@ -289,9 +247,10 @@ class TheMediaPage(_Offloaded):
         await self._draw()
         return [str(entry[1]) for entry in self.drawn if entry[0] is panel.HEADING]
 
-    async def test_the_groups_are_playfield_media_preferred_formats_wheels_logos_then_kinds(
+    async def test_the_groups_are_sources_playfield_media_preferred_formats_wheels_logos_then_kinds(
             self) -> None:
-        self.assertEqual(["Playfield Media", "Preferred Formats", "Wheels", "Logos", "Kinds"],
+        self.assertEqual(["Sources", "Playfield Media", "Preferred Formats", "Wheels", "Logos",
+                          "Kinds"],
                          await self._headings())
 
     async def test_the_logos_folder_is_the_only_setting_under_logos(self) -> None:
@@ -319,12 +278,13 @@ class TheMediaPage(_Offloaded):
         self.assertIn("Videos", labels)
         self.assertNotIn("Video Format", labels)
 
-    async def test_the_online_sources_are_not_on_this_page(self) -> None:
-        self.assertEqual((("media_kinds", "manager.settings.heading_kinds", ""),),
+    async def test_the_sources_are_first_and_the_kinds_last(self) -> None:
+        self.assertEqual(((media_sources.KEY, "", settings.TOP),
+                          ("media_kinds", "manager.settings.heading_kinds", "")),
                          settings.PAGE_KINDS["library.media"])
 
 
-class TheAutomaticPage(unittest.TestCase):
+class TheAutomaticPage(_Offloaded):
     def test_the_options_are_drawn_in_the_order_the_schema_declares_them(self) -> None:
         schema = settings.settings_here(config_service.schema()["sections"])
         [updates] = [block for block in schema if block["name"] == "automatic"]

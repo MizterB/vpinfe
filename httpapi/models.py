@@ -3100,7 +3100,9 @@ class FolderListing(ApiModel):
 class MediaSource(ApiModel):
     """An online source. `kinds` is what it can serve, so a client can tell a source
     with nothing for this slot from one that is switched off. `always_on` says it has no
-    switch, and `versions` that it names the version of what it lists."""
+    switch, and `versions` that it names the version of what it lists. `catalog` says core
+    fetches its files, and so its place in the list is the order it is asked in; `status` is
+    `ready`, `needs_setup` or `unreachable`, with `notice` the sentence that says why."""
 
     id: str
     name: str
@@ -3111,6 +3113,9 @@ class MediaSource(ApiModel):
     key: str = ""
     always_on: bool = False
     versions: bool = False
+    catalog: bool = False
+    status: str = "ready"
+    notice: str = ""
 
 
 class MediaSourceList(ApiModel):
@@ -5234,9 +5239,13 @@ class HomeUpdate(ApiModel):
 
 class HomeUpdates(ApiModel):
     """`count` games have an update, `games` the ones shown and `game_ids` every one of them
-    by the library's id (what See All opens)."""
+    by the library's id (what See All opens). `pictures` is how many replaced pictures there
+    are in all of them, which is what Update All takes. `unusual` is each source the last check
+    found a sudden share of the library's files from, as `{changed, of}`."""
 
     count: int = 0
+    pictures: int = 0
+    unusual: dict[str, dict[str, int]] = {}
     game_ids: list[str] = []
     games: list[HomeUpdate] = []
 

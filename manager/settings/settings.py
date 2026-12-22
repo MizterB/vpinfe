@@ -77,6 +77,7 @@ from manager.settings import (
     folders,
     input_page,
     loading_screen,
+    media_sources,
     placement_panel,
     presets,
     recording,
@@ -1176,9 +1177,6 @@ KIND_PAGES: dict[str, tuple[str | tuple[str, ...], str, str,
     "asset_kinds": (ASSETS_NOTE, "", "hidden_asset_kinds",
                     lambda _: {spec.kind: spec.label for spec in ASSET_SPECS
                                if spec.kind not in ALWAYS_KEPT}),
-    "media_sources": ("", "", "hidden_sources",
-                      lambda library: {s["id"]: s["name"] for s in library.media_sources()
-                                       if not s.get("always_on")}),
     "library_checks": ("", "", "hidden_checks",
                        lambda _: _check_labels()),
     "overview_rows": (OVERVIEW_NOTE, "manager", "hidden_overview",
@@ -1230,27 +1228,9 @@ def _checks_arranged(switches: list[KindSwitch]) -> list[tuple[Any, Any]]:
     return entries
 
 
-def _sources_arranged(switches: list[KindSwitch]) -> list[tuple[Any, Any]]:
-    """The sources with a rule between each, the ones VPinFE ships first, each with the line
-    that says what it gives."""
-    from common.online import vpinmediadb
-
-    shipped = {vpinmediadb.ID: "manager.settings.vpinmediadb.help"}
-    order = list(shipped)
-    entries: list[tuple[Any, Any]] = []
-    for at, (name, label, draw) in enumerate(sorted(
-            switches, key=lambda one: order.index(one[0]) if one[0] in order else len(order))):
-        if at:
-            entries.append((panel.RULE, None))
-        entries.append((label, draw))
-        if name in shipped:
-            entries.append(panel.note(t(shipped[name])))
-    return entries
-
-
 # registry -> how its switches are laid out, where that is not one name-ordered list.
 ARRANGED: dict[str, Callable[[list[KindSwitch]], list[tuple[Any, Any]]]] = {
-    "library_checks": _checks_arranged, "media_sources": _sources_arranged}
+    "library_checks": _checks_arranged}
 
 # registry -> what is drawn beside each switch, for the column pages.
 BESIDE: dict[str, Aside] = {"media_kinds": _media_names}
@@ -1336,8 +1316,8 @@ async def _folders_rows(library: Library, redraw: Callable[[], None],
 
 async def _discovery_page(library: Library, redraw: Callable[[], None],
                           state: dict[str, Any]) -> panel.Region:
-    """What Home shows: whether the rail counts updates, the shelves, then the sources media
-    comes from. One list, so the labels share a column.
+    """What Home shows: whether the rail counts updates, then the shelves. One list, so the
+    labels share a column.
 
     A region: the update count and the shelves read the page again where it stands, and the
     caller awaits `refilled()` for the first draw.
@@ -1347,9 +1327,8 @@ async def _discovery_page(library: Library, redraw: Callable[[], None],
         try:
             schema = await offload.io(library.config_schema)
             values = await offload.io(library.config_values)
-        except Exception as exc:  # noqa: BLE001 - the sources stay on the page
-            entries += [(panel.HEADING, t("manager.settings.heading_sources")),
-                        panel.intro(t("said.settings_unreadable"), hint=why(exc))]
+        except Exception as exc:  # noqa: BLE001 - a settings page says why, never 500s
+            entries.append(panel.intro(t("said.settings_unreadable"), hint=why(exc)))
         else:
             updates = next((one for one in schema if one.get("name") == "automatic"), {})
             counted = [one for one in updates.get("options") or []
@@ -1364,8 +1343,6 @@ async def _discovery_page(library: Library, redraw: Callable[[], None],
             entries += section_rows(library, "automatic", counted, values, writable,
                                     region.refill, after={SHOW_COUNT: recount})
             entries += shelves.entries(library, state, values)
-            entries.append((panel.HEADING, t("manager.settings.heading_sources")))
-        entries += await _kind_rows(library, None, "media_sources")
         panel.facts(ui, entries)
 
     region = panel.region(draw)
@@ -1502,6 +1479,9 @@ DEVICE_INDEX: tuple[tuple[str, tuple[DevicePage, ...]], ...] = (
     )),
 )
 
+# The place a block names to go before everything else on the page.
+TOP = "^"
+
 # A schema page that also draws switches from a registry, ordered among its settings
 # rather than beside them.
 # page -> ((registry, its heading, the schema heading it sits above), ...). An empty
@@ -1509,7 +1489,8 @@ DEVICE_INDEX: tuple[tuple[str, tuple[DevicePage, ...]], ...] = (
 # whole page, which the page's own name already heads.
 PAGE_KINDS: dict[str, tuple[tuple[str, str, str], ...]] = {
     "library.checks": (("library_checks", "", ""),),
-    "library.media": (("media_kinds", "manager.settings.heading_kinds", ""),),
+    "library.media": ((media_sources.KEY, "", TOP),
+                      ("media_kinds", "manager.settings.heading_kinds", "")),
     "library.assets": (("asset_kinds", "", ""),),
     "vpinfe.manager": (("overview_rows", "manager.settings.heading_overview", ""),),
 }
@@ -2234,8 +2215,9 @@ def _spliced(entries: list, blocks: list[tuple[str, list]]) -> list:
     above, and moving a setting in the schema moves the heading with it.
     """
     for above, rows in blocks:
-        at = next((i for i, one in enumerate(entries)
-                   if one[0] is panel.HEADING and str(one[1]) == above), len(entries))
+        at = 0 if above == TOP else next(
+            (i for i, one in enumerate(entries)
+             if one[0] is panel.HEADING and str(one[1]) == above), len(entries))
         entries = entries[:at] + rows + entries[at:]
     return entries
 
@@ -2431,6 +2413,9 @@ async def _draw_schema_page(library: Library, key: str, sections: tuple[str, ...
             findings_for=input_findings_for(play) if play else None)))
     reads_kinds = config_schema.EDITOR_THUMBNAIL in offered
     for registry, heading, above in PAGE_KINDS.get(key, ()):
+        if registry == media_sources.KEY:
+            blocks.append((above, await media_sources.entries(library, state)))
+            continue
         rows = await _kind_rows(
             library, refill if reads_kinds and registry == "media_kinds" else None, registry)
         head = [(panel.HEADING, t(heading))] if heading else []
