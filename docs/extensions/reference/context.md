@@ -312,6 +312,20 @@ inside = any(path.startswith(root) for root in ctx.files.roots())
 
 Does not raise.
 
+### `ctx.files.may_read`
+
+`ctx.files.may_read() -> bool`.
+
+Whether the manifest declared `fs:read`, which a source that reads folders needs: see [A source
+that reads folders](offers.md#a-source-that-reads-folders).
+
+```python
+if not ctx.files.may_read():
+    return
+```
+
+Does not raise.
+
 ### `ctx.files.may_write`
 
 `ctx.files.may_write() -> bool`.

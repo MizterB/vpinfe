@@ -492,8 +492,9 @@ class Library:
     def source_changes(self, since: int) -> dict:
         return self._client.source_changes(since)
 
-    def game_offers(self, game_id: str, vps_id: str, name: str, kinds: list[str]) -> dict:
-        return self._client.game_offers(game_id, vps_id, name, kinds)
+    def game_offers(self, game_id: str, vps_id: str, name: str, kinds: list[str],
+                    folders: bool = False) -> dict:
+        return self._client.game_offers(game_id, vps_id, name, kinds, folders)
 
     def source_offers(self, extension: str, key: str, kind: str, game_id: str,
                       vps_id: str, name: str) -> dict:
@@ -508,11 +509,15 @@ class Library:
         return self._client.search_vps(query, limit)
 
     def fetch_media(self, game_id: str, table_id: str | None, kind: str, source: str,
-                    vps_id: str, size: str = "") -> dict:
+                    vps_id: str, size: str = "", index_key: str = "") -> dict:
+        asked = (index_key,) if index_key else ()
         result = self._client.fetch_media(game_id, table_id or "", kind, source,
-                                          vps_id, size)
+                                          vps_id, size, *asked)
         self.forget_media(game_id)
         return result
+
+    def folder_file_url(self, source: str, key: str) -> str:
+        return self._client.folder_file_url(source, key)
 
     def draw_backglass_picture(self, game_id: str, table_id: str, kind: str = "") -> dict:
         result = self._client.draw_backglass_picture(game_id, table_id, kind)

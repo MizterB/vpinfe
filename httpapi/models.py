@@ -3100,9 +3100,11 @@ class FolderListing(ApiModel):
 class MediaSource(ApiModel):
     """An online source. `kinds` is what it can serve, so a client can tell a source
     with nothing for this slot from one that is switched off. `always_on` says it has no
-    switch, and `versions` that it names the version of what it lists. `catalog` says core
+    switch, and `versions` that it names the version of what it lists. `folders` says it reads
+    folders on this device, so its offers carry a key and not an address. `catalog` says core
     fetches its files, and so its place in the list is the order it is asked in; `status` is
-    `ready`, `needs_setup` or `unreachable`, with `notice` the sentence that says why."""
+    `ready`, `needs_setup`, `no_folders`, `folder_not_found` or `unreachable`, with `notice`
+    the sentence that says why."""
 
     id: str
     name: str
@@ -3116,6 +3118,7 @@ class MediaSource(ApiModel):
     catalog: bool = False
     status: str = "ready"
     notice: str = ""
+    folders: bool = False
 
 
 class MediaSourceList(ApiModel):
@@ -3147,6 +3150,9 @@ class MediaOffer(ApiModel):
     kind: str
     size: str = ""
     md5: str = ""
+    index_key: str = ""
+    label: str = ""
+    name_match: bool = False
 
 
 class MediaOfferList(ApiModel):
@@ -3190,6 +3196,7 @@ class GameSourceOffers(ApiModel):
     name: str
     extension: str = ""
     key: str = ""
+    folders: bool = False
     kinds: list[GameKindOffers]
 
 
@@ -3268,13 +3275,15 @@ class CatalogEntry(ApiModel):
 class MediaFetch(ApiModel):
     """Which source to take a file from, for which VPS entry, and at which size.
 
-    No URL. Only links a source produced for that id and kind are followed, so a
-    caller can never point it at a host of their choosing."""
+    No URL and no path. Only links a source produced for that id and kind are followed, and
+    only a file in a person's folders that the source offers under `index_key` now, so a
+    caller can never point it at a host or a file of their choosing."""
 
     source: str
-    vps_id: str
+    vps_id: str = ""
     size: str = ""
     table: str = ""
+    index_key: str = ""
 
 
 class MediaList(ApiModel):

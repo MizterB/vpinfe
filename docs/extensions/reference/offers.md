@@ -183,6 +183,20 @@ reason, and the dialog stays open.
 A backglass has two kinds.  `backglass` is the picture, and `backglass_file` is the `.directb2s`
 file a table loads.
 
+### A source that reads folders
+
+A source whose files are in folders on this device gives `files(key)` in place of `take`, and
+needs `fs:read` and `games:read`.  Its offers carry an `index_key` where another source's carry
+a `url`: `files(key)` answers the path of the file that key stands for, or `None`, and core
+copies that file into the game itself, only from a folder in `ctx.files.roots()`, so a path is
+never taken from the browser.  A source never moves, renames or changes what it reads.
+
+An offer found by the game's name alone, not by its VPS entry, carries `name_match: true`.  It is
+listed for a person to pick and never filled on its own.  `by_name=True` asks the source for a
+game with no VPS entry, and `newer=False` leaves it out of the check for a newer file.
+`ctx.sources.put_first(key)` puts it ahead of the other catalogs when a person adds a first
+folder.
+
 ### In Discovery
 
 Discovery lists the files VPS has for a game, and an Online source can offer to get them.  A

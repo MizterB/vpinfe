@@ -645,8 +645,9 @@ An Online source in Add and Replace.  See [An Online source](offers.md#an-online
 
 ### `ctx.sources.contribute`
 
-`ctx.sources.contribute(key, name, kinds, offers, take, take_many=None, act=None, look=None)`.
-Required: the first five.
+`ctx.sources.contribute(key, name, kinds, offers, take, take_many=None, act=None, look=None,
+files=None, by_name=False, newer=True)`.  Required: the first five, or the first four with
+`files` in place of `take`.
 
 `key` is lower-case words joined by underscores, and the source is stored under
 `<extension>.<key>`.  `name` is what the person reads.  `kinds` is a list of the names a slot is
@@ -677,6 +678,18 @@ ctx.sources.contribute("files", "Example Files", ["wheel", "pup_pack"],
 Needs `games:read` in the manifest's `scopes` and Library in its `tiers`; without them the call
 raises `ContractError`, and so does a `key` used twice, a `name` or `key` that is empty, and an
 `offers` or `take` that is not callable.  A source is removed when its extension is switched off.
+
+### `ctx.sources.put_first`
+
+`ctx.sources.put_first(key)`.  Required: `key`.
+
+Switches the source `key` on and asks it before every other catalog, for the moment a person
+gives it something to read.  The order is theirs to change after.  Raises `ContractError` for a
+`key` the extension has not contributed.
+
+```python
+ctx.sources.put_first("folders")
+```
 
 ### `ctx.sources.changed`
 

@@ -2133,7 +2133,7 @@ EXTENSION_DISPLAY_KEYS = DISPLAY_KWARGS | {"reason", "error", "how"}
 # The first segment of a key the host looks up, rather than the extension's code.
 HOST_READS = {"action", "list", "settings", "token", "app"}
 HOST_SEGMENTS = {"label", "description", "title", "column", "header", "help", "view",
-                 "name", "says", "field", "group", "act"}
+                 "name", "says", "field", "group", "act", "verb", "confirm"}
 
 
 def _extensions() -> list[Path]:
@@ -2253,7 +2253,7 @@ class TestEachExtensionKeepsItsOwnWords(unittest.TestCase):
 
     def test_the_extensions_were_found(self) -> None:
         self.assertEqual([one.name for one in _extensions()],
-                         ["library_importer", "vpinmediadb", "vpinplay"])
+                         ["library_importer", "media_folders", "vpinmediadb", "vpinplay"])
 
     def test_no_sentence_is_written_in_its_code(self) -> None:
         offenders = [f"{path.relative_to(ROOT).as_posix()}:{line} {said[:50]!r}"

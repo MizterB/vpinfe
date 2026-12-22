@@ -290,7 +290,7 @@ class Online:
         """The switched-on sources from extensions that offer this kind."""
         names = source_registry.names_for(self.host.source_kind)
         return [item for item in self.known or []
-                if item.get("extension") and item.get("enabled")
+                if item.get("extension") and item.get("enabled") and not item.get("folders")
                 and names & set(item.get("kinds") or ())]
 
     async def draw(self, body: ui.column) -> None:

@@ -85,6 +85,14 @@ class Offer:
     main: bool = False
     label: str = ""
     index_key: str = ""
+    # A match by another form of the game's name, which is offered to a person and never
+    # filled in on its own.
+    name_match: bool = False
+
+    @property
+    def fillable(self) -> bool:
+        """Whether a fill may take it without being asked."""
+        return bool(self.url or self.index_key) and not self.name_match
 
     @property
     def check(self) -> tuple[str, str]:
@@ -141,7 +149,12 @@ KEPT_IDS = frozenset({"vpinmediadb"})
 READY = "ready"
 NEEDS_SETUP = "needs_setup"
 UNREACHABLE = "unreachable"
-STATES = frozenset({READY, NEEDS_SETUP, UNREACHABLE})
+# A folder source with nothing to read yet, and one whose every folder cannot be read now.
+NO_FOLDERS = "no_folders"
+FOLDER_NOT_FOUND = "folder_not_found"
+STATES = frozenset({READY, NEEDS_SETUP, UNREACHABLE, NO_FOLDERS, FOLDER_NOT_FOUND})
+# The states in which a source offers nothing and holds nobody else back.
+PASSED_OVER = frozenset({NEEDS_SETUP, NO_FOLDERS, FOLDER_NOT_FOUND})
 
 
 def _reachable() -> bool:
@@ -207,6 +220,15 @@ class Source:
     state: Callable[[], str] | None = None
     # One plain sentence on what it sends and to whom.
     sends: str = ""
+    # A source whose files are in folders on this device: `files(index_key)` turns a key of
+    # its own index into the file's path, and `roots()` are the folders it says it reads. Core
+    # reads a file only if it resolves inside one, and never takes a path from anyone else.
+    files: Callable[[str], str | None] | None = None
+    roots: Callable[[], Iterable[str]] | None = None
+    # Answers for a game that has no VPS entry, by the game's own name.
+    by_name: bool = False
+    # Whether a later version of a file it placed can be flagged.
+    newer: bool = True
     # Asked about many games at once: `catalog(whos)` answers {vps_id: {kind: [Offer]}}.
     catalog: Callable[[list[dict]], Mapping[str, Mapping[str, list[Offer]]]] | None = None
     # Answers every kind for a game in one ask: {kind: [Offer]}.
@@ -447,6 +469,10 @@ def register(source: Source) -> None:
         raise ValueError(f"{source.id!r} names a host that is not a bare host name")
     if source.limits < 0:
         raise ValueError(f"{source.id!r} has a negative limit")
+    if (source.files is None) != (source.roots is None):
+        raise ValueError(f"{source.id!r} declares files without roots, or roots without files")
+    if source.files is not None and (source.take is not None or source.hosts):
+        raise ValueError(f"{source.id!r} reads folders, so it takes no `take` and no hosts")
     unknown = sorted(source.kinds - slot_kinds())
     if unknown:
         raise ValueError(f"{source.id!r} offers {', '.join(unknown)}, which core has no slot "
@@ -474,7 +500,10 @@ def contribute(extension: str, key: str, name: str, kinds: frozenset[str],
                roles: Iterable[str] = (), hosts: Iterable[str] = (), limits: int = 0,
                state: Callable[[], str] | None = None, sends: str = "",
                offers_all: Callable[[dict], Mapping[str, list[Offer]]] | None = None,
-               kept: bool = False, url: str = "") -> None:
+               kept: bool = False, url: str = "",
+               files: Callable[[str], str | None] | None = None,
+               roots: Callable[[], Iterable[str]] | None = None, by_name: bool = False,
+               newer: bool = True) -> None:
     """Add the source an extension offers. Its id is namespaced by the extension, so two
     may name a source the same and a built-in id never collides with either. With `kept`,
     which only the extension named for a kept id may be given, the id is that name alone.
@@ -495,7 +524,8 @@ def contribute(extension: str, key: str, name: str, kinds: frozenset[str],
                     listing=listing, upgrades=upgrades, upgrades_for=frozenset(upgrades_for),
                     automatic=tuple(automatic), roles=frozenset(roles),
                     hosts=frozenset(hosts), limits=int(limits), state=state, sends=sends,
-                    offers_all=offers_all, url=url))
+                    offers_all=offers_all, url=url, files=files, roots=roots,
+                    by_name=by_name, newer=newer))
 
 
 def unregister(source_id: str) -> None:
@@ -613,18 +643,22 @@ def offer_from(source_id: str, kind: str, one: Mapping[str, Any]) -> Offer | Non
             return None
         words[field_name] = found.strip()
     length, main = one.get("bytes", 0), one.get("main", False)
+    name_match = one.get("name_match", False)
     if (isinstance(length, bool) or not isinstance(length, int) or length < 0
-            or not isinstance(main, bool) or not (words["url"] or words["index_key"])):
+            or not isinstance(main, bool) or not isinstance(name_match, bool)
+            or not (words["url"] or words["index_key"])):
         return None
     shown = words["name"] or words["url"].rsplit("/", 1)[-1] or words["index_key"]
     md5 = words["hash"].lower() if words["hash_algorithm"].lower() in ("", "md5") else ""
     return Offer(source=source_id, name=shown, url=words["url"], kind=kind, size=words["size"],
                  md5=md5, length=length, version=words["version"], digest=words["hash"],
                  algorithm=words["hash_algorithm"].lower(), main=main, label=words["label"],
-                 index_key=words["index_key"])
+                 index_key=words["index_key"], name_match=name_match)
 
 
 def _declared(source: Source, offer: Offer) -> bool:
+    if offer.index_key and (source.files is None or offer.url):
+        return False
     return not offer.url or (urlsplit(offer.url).hostname or "").lower() in source.hosts
 
 
@@ -643,6 +677,8 @@ def passed_over(source: Source, *, automatic: bool = False) -> str:
         source_notices.say(source.id, source_notices.NEEDS_SETUP, said)
         return said
     source_notices.clear(source.id, source_notices.NEEDS_SETUP)
+    if state in (NO_FOLDERS, FOLDER_NOT_FOUND):
+        return t(f"said.source.{state}", source=source.name)
     if state == UNREACHABLE:
         said = t("said.source.unreachable", source=source.name)
         source_notices.say(source.id, source_notices.UNREACHABLE, said)
@@ -689,7 +725,7 @@ def _ask(source: Source, kind: str, who: Mapping[str, Any], *,
         if _declared(source, offer):
             found.append(offer)
         else:
-            logger.warning("Source %s offered a file from a host it does not declare",
+            logger.warning("Source %s offered a file it does not declare",
                            source.id)
     return found
 
@@ -712,7 +748,7 @@ def reply_for(source: Source, kind: str, who: Mapping[str, Any], *,
     if passed_over(source, automatic=automatic):
         # An answer already kept costs the source nothing, so its limit does not hold it.
         kept = source.offers_all is not None and _held(source, {**size_preferences(), **who})
-        if source.status() == NEEDS_SETUP:
+        if source.status() in PASSED_OVER:
             return []
         if not (kept and source.status() == READY):
             return None
@@ -744,12 +780,15 @@ def first_offers(kind: str, vps_id: str, enabled_ids: tuple[str, ...] | None = N
 
     A catalog with none passes the slot down. One that could not be asked holds it: the
     walk stops there and nothing lower is asked, so a lower source never fills what a higher
-    one may yet have."""
+    one may yet have. With no VPS id only a source that answers by the game's own name is
+    asked."""
     for source in catalogs(enabled_ids):
+        if not vps_id and not source.by_name:
+            continue
         reply = reply_for(source, kind, {**(who or {}), "vps_id": vps_id}, automatic=automatic)
         if reply is None:
             return [], source
-        if any(one.url for one in reply):
+        if any(one.fillable for one in reply):
             return reply, None
     return [], None
 
@@ -777,15 +816,32 @@ def offers(kind: str, vps_id: str, enabled_ids: tuple[str, ...] | None = None, *
 
 def url_for(source_id: str, kind: str, vps_id: str, size: str = "",
             enabled_ids: tuple[str, ...] | None = None, *,
-            who: Mapping[str, Any] | None = None) -> Offer | None:
+            who: Mapping[str, Any] | None = None, index_key: str = "") -> Offer | None:
     """The offer a named catalog publishes, or None. The only way a URL is produced. Only
-    that catalog is asked."""
+    that catalog is asked. With `index_key`, only the offer carrying that key, so a key the
+    source no longer offers for this game finds nothing."""
     if enabled_ids is not None and source_id.lower() not in {one.lower() for one in enabled_ids}:
         return None
     for offer in offers(kind, vps_id, (source_id,), who=who):
-        if offer.source == source_id and (not size or offer.size == size):
+        if offer.source == source_id and (not size or offer.size == size) \
+                and offer.index_key == index_key:
             return offer
     return None
+
+
+def put_first(source_id: str) -> None:
+    """Switch the source on and put it ahead of every other catalog in the order. The other
+    sources keep the order they had."""
+    from common.games.library_policy import get_library_policy
+
+    policy = get_library_policy()
+    order = [name for name in policy.get("source_order")
+             if name.strip().lower() != source_id.lower()]
+    named = {name.lower() for name in order}
+    ahead = [one.id for one in catalogs() if one.id != source_id and one.id.lower() not in named]
+    policy.set("source_order", [source_id, *order, *ahead])
+    policy.set("hidden_sources", [name for name in policy.get("hidden_sources")
+                                  if name.strip().lower() != source_id.lower()])
 
 
 def watched() -> list[Source]:

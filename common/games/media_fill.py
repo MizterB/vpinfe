@@ -15,7 +15,7 @@ from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, NamedTuple
-from urllib.parse import urlencode, urlsplit
+from urllib.parse import urlencode
 
 from common.config.config_access import MediaConfig, cfg_bool
 from common.config.config_store import ConfigStore
@@ -25,6 +25,7 @@ from common.i18n import t
 from common.media.media_specs import MEDIA_SPECS, media_family, media_label_map
 from common.runtime import jobs, shutdown
 from common.runtime.jobs import JobReporter
+from common.security.http_client import CEILINGS
 
 if TYPE_CHECKING:
     from common.online.sources import Offer
@@ -207,14 +208,15 @@ def _fetch(game_id: str, kind: str, vps_id: str, size: str, game: Any = None,
     or the slot was filled while this downloaded (nothing is placed). The hash a ledger
     entry records is a check here, not a store."""
     from common.games import media_journal, media_places
-    from common.online import sources
-    from common.security.http_client import CEILINGS, download_checked
+    from common.online import offer_files, sources
 
     found, held = sources.first_offers(kind, vps_id, sources.filling_ids(),
                                        who={"game_id": game_id}, automatic=True)
     if held is not None:
         return Waiting(held.name, held.id)
-    offers = [one for one in found if one.url]
+    ceiling = CEILINGS.get(media_family(kind), CEILINGS["video"])
+    offers = [one for one in found if one.fillable
+              and not (one.index_key and one.length > ceiling)]
     if not offers:
         return False
     offer = next((one for one in offers if one.size == size), offers[0])
@@ -226,19 +228,22 @@ def _fetch(game_id: str, kind: str, vps_id: str, size: str, game: Any = None,
         return None
     source = sources.get(offer.source)
     assert source is not None
-    algorithm, wanted = offer.check
     with tempfile.TemporaryDirectory() as staging:
-        staged = Path(staging) / Path(urlsplit(offer.url).path).name
-        done = download_checked(
-            offer.url, staged, hosts=source.hosts, size=offer.length,
-            ceiling=CEILINGS.get(media_family(kind), CEILINGS["video"]), digest=wanted,
-            algorithm=algorithm)
+        staged, done = offer_files.bring(source, offer, Path(staging), media_family(kind))
         # Another tool may have filled the slot while this downloaded: it is theirs, and
         # the list is checked again under the game's lock before it is written.
         placed = media_places.apply(game_id, [media_places.Place(
             kind, "", staged, offer.source, done.md5, offer.ident,
             sources.is_alternate(offer, offers))])[0]
     return None if placed.skipped else True
+
+
+def _asks_by_name(live: Iterable[str]) -> bool:
+    """Whether a source that answers by the game's own name is among `live`, so a game with
+    no VPS entry can still be asked about."""
+    from common.online import sources
+
+    return any(one is not None and one.by_name for one in map(sources.get, live))
 
 
 def _folders_to_games() -> dict[str, tuple[str, Any]]:
@@ -281,6 +286,7 @@ def _fill_games(targets: list[Target], live: tuple[str, ...],
     if not targets:
         return counts
     media = MediaConfig.from_config(get_ini_config())
+    by_name = _asks_by_name(live)
     locked = _locked([game for _, game, _ in targets])
     kinds = media_label_map()
     labels: dict[str, str] = {}
@@ -305,7 +311,8 @@ def _fill_games(targets: list[Target], live: tuple[str, ...],
                               else t("said.media_fetch", game=name))
         vps_id = effective_vps_id(normalize_meta(game.meta_config or {}))
         counts["unmatched"] += bool(live and not vps_id)
-        reach = wanted if live and vps_id else wanted & set(_LOCAL)
+        askable = bool(live) and (bool(vps_id) or by_name)
+        reach = wanted if askable else wanted & set(_LOCAL)
         added: list[str] = []
         nothing: list[str] = []
         waiting: dict[str, list[str]] = {}
@@ -326,7 +333,7 @@ def _fill_games(targets: list[Target], live: tuple[str, ...],
                 if _from_file(kind, game_id, name):
                     added.append(word)
                     continue
-                if not (live and vps_id):
+                if not askable:
                     continue
                 fetched = _fetch(game_id, kind, vps_id, _size(kind, media), game)
                 while isinstance(fetched, Waiting) and _pause(
@@ -422,6 +429,7 @@ def plan(game_ids: Iterable[str] | None = None) -> dict[str, Any]:
     kinds = [kind for kind in _SPECS if kind in kept]
     enabled = sources.catalogs(sources.filling_ids())
     live, unreachable = _answers(quiet=True)
+    by_name = _asks_by_name(live)
     only = next(iter(scope)) if len(scope) == 1 else ""
     gaps: dict[str, list[str]] = {}
     for row in media_lens.listing(game=only)["media"] if scope else []:
@@ -442,7 +450,7 @@ def plan(game_ids: Iterable[str] | None = None) -> dict[str, Any]:
                 available[kind] += 1
                 local[kind] += 1
                 continue
-            if vps_id and live and sources.first_offers(
+            if (vps_id or by_name) and live and sources.first_offers(
                     kind, vps_id, sources.filling_ids(), who={"game_id": game_id})[0]:
                 available[kind] += 1
     return {"games": len(scope), "unmatched": unmatched,
@@ -483,6 +491,7 @@ def _offered() -> dict[str, dict[str, _Gap]]:
         live = _answers(quiet=True)[0]
         if not live or not scope:
             return {}
+        by_name = _asks_by_name(live)
         matched: dict[str, str] = {}
         for row in media_lens.library_rows():
             game = scope.get(row["game_id"])
@@ -491,11 +500,11 @@ def _offered() -> dict[str, dict[str, _Gap]]:
             if row["game_id"] not in matched:
                 matched[row["game_id"]] = effective_vps_id(normalize_meta(game.meta_config or {}))
             vps_id = matched[row["game_id"]]
-            if not vps_id:
+            if not vps_id and not by_name:
                 continue
             offers, _ = sources.first_offers(row["kind"], vps_id, sources.filling_ids(),
                                              who={"game_id": row["game_id"]})
-            if offers := [one for one in offers if one.url]:
+            if offers := [one for one in offers if one.fillable]:
                 size = _size(row["kind"], media)
                 first = sources.of_first(offers)
                 out.setdefault(row["kind"], {})[row["game_id"]] = _Gap(
@@ -726,7 +735,7 @@ def _stale(game_id: str, game: Any, vps_id: str, wanted: set[str],
     recorded = {path: source for path, source in asset_origin.sources(game_dir).items()
                 if source.get("hash") and source.get("host") in live
                 and (source_of := sources.get(str(source["host"]))) is not None
-                and source_of.offers is not None}
+                and source_of.offers is not None and source_of.newer}
     look = Look()
     # An empty id would list every game's rows against this folder's ledger.
     if not vps_id or not game_id or not recorded:
