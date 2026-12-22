@@ -19,8 +19,8 @@ declared folders.
 
 | call | scope it needs |
 |---|---|
-| `kinds`, `existing`, `folder_name_for`, `folder`, `survey`, `companions_of`, `companions_for`, `roms_of`, `reads_of`, `script_reads_of`, `saved_sets`, `asset_kinds` | `games:read` |
-| `create`, `add_table`, `put_saved_sets`, `put_asset`, `put_rom_alias`, `put_media`, `put_other_media` | `games:write` |
+| `kinds`, `existing`, `folder_name_for`, `folder`, `survey`, `companions_of`, `companions_for`, `roms_of`, `reads_of`, `script_reads_of`, `saved_sets`, `asset_kinds`, `sync_scan`, `sync_known` | `games:read` |
+| `create`, `add_table`, `put_saved_sets`, `put_asset`, `put_rom_alias`, `put_media`, `put_other_media`, `sync_apply` | `games:write` |
 | `put_manufacturer_logos` | `config:write` |
 | `reaches` | none |
 
@@ -338,6 +338,43 @@ ctx.games.put_other_media(game_id, "Other1", "/data/old/Taxi.png")   # (Other1) 
 
 Raises `ValueError` as above, `FileExistsError` as above, and `ContractError` outside the declared
 folders.
+
+### `ctx.games.sync_scan`
+
+`ctx.games.sync_scan(kinds, profile, client) -> dict`.  Required: all three.
+
+Builds what a review site is sent about the library, for an extension that syncs one.  `kinds` maps
+each media kind the site knows to the type it calls it (`{"wheel": "Wheel"}`), `profile` is the
+library's name on the site, and `client` is `{"name", "version"}`.  Core reads the library itself:
+a game marked Private is left out entirely, a media file is reported by a tagged name, size and
+SHA-1 and never by path or content, and nothing else leaves.  Hashes are remembered by path, size and
+modified time.  A game whose folder name cannot be sent, or that has more than 200 media files, is
+left out and named in `left_out` with `reason` `name` or `files`.
+
+Answers `{"token", "payload", "tables", "left_out", "bytes"}`.  `payload` is the request body to
+send as it is.  Keep `token`: `sync_apply` needs it, and it still works after a restart.  Raises
+`RefusedError` and sends nothing where the library has no table to send, is over 5,000 tables or
+5 MB, or the name is not one the site takes.
+
+### `ctx.games.sync_known`
+
+`ctx.games.sync_known(token) -> bool`.  Whether a scan is still remembered.
+
+### `ctx.games.sync_apply`
+
+`ctx.games.sync_apply(token, plan, source) -> dict`.  Required: all three.
+
+Writes the plan the site answered a scan with, as one job with one Undo.  `source` is the key the extension gave `ctx.sources.contribute`.  Every item is checked against what the scan sent: its table and folder
+label must be in the scan and the folder must still exist; a name containing `/`, `\`, `..` or a
+leading dot is refused; the download is made only from the source's declared hosts and checked
+against the item's size and SHA-1.  The file is named as the library's Kinds settings say, not as the
+plan names it, and an item whose slot has been filled since the scan is skipped.  Only an item whose
+`action` is `replace` takes over files, each found through the scan's own list and hash-checked, and
+the old file goes to Backups.
+
+Answers `{"items": [{"n", "result", "error"}], "counts", "job"}`, where `result` is `ok`, `skipped` or
+`failed`: the body of the site's report.  Raises `JobBusyError` where other media work is running,
+having written nothing.
 
 ### `ctx.games.reaches`
 

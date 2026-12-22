@@ -168,11 +168,13 @@ def get_response(url: str, *, timeout: int = 15, headers: dict[str, str] | None 
     return http_client.get_response(url, timeout=timeout, headers=headers)
 
 
-def post_response(url: str, payload: Any = None, *, timeout: int = 15) -> Any:
-    """POST a JSON body as `get_json` asks, returning the answer whatever its status."""
+def post_response(url: str, payload: Any = None, *, timeout: int = 15,
+                  headers: dict[str, str] | None = None) -> Any:
+    """POST a JSON body as `get_json` asks, returning the answer whatever its status.
+    `headers` go with the request, as for `get_response`."""
     from common.security import http_client
 
-    return http_client.post_response(url, payload, timeout=timeout)
+    return http_client.post_response(url, payload, timeout=timeout, headers=headers)
 
 
 # `Context` is what `register(ctx)` receives, for an author's annotation and nothing else:

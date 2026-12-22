@@ -6594,6 +6594,12 @@
   "error.media_sync.busy": "Media is already being synced",
   "error.media_sync.blocked": "Media is being changed by something else",
   "error.media_sync.running": "Media is being synced",
+  "error.media_sync.profile": "Use 1 to 40 letters, digits, spaces, dots, dashes or underscores",
+  "error.media_sync.nothing": "There are no tables to sync",
+  "error.media_sync.too_many": "Sync handles up to {limit:n} tables; this library has {count:n}",
+  "error.media_sync.too_many_roots": "Sync handles up to {limit:n} folders of tables; this library has {count:n}",
+  "error.media_sync.too_big": "Sync handles up to {limit} of listing; this library's is {size}",
+  "error.media_sync.unknown_scan": "That sync is no longer remembered",
   "error.media_undo.none": "There is nothing to undo for that job",
   "error.media_undo.running": "It is still running, so there is nothing to undo yet",
   "error.media_undo.failed": {
@@ -7437,6 +7443,7 @@
   "said.spreadsheet_download": "Downloading the spreadsheet",
   "said.finding_tables": "Finding tables",
   "said.game_sent": "Sent {game}",
+  "said.media_sync_fetch": "Getting the files you chose",
   "said.media_fetch": "Downloading media for {game}",
   "said.media_fill.busy": "{source} is busy. Carrying on in {minutes:n} min.",
   "said.media_fetch_paced": "Downloading media for {game}. {pace}",
@@ -7468,6 +7475,10 @@
   "said.job_media_replaced": {
     "one": "{count:n} game, {updated:n} replaced, {failed:n} failed",
     "other": "{count:n} games, {updated:n} replaced, {failed:n} failed"
+  },
+  "said.job_media_synced": {
+    "one": "{count:n} game, {updated:n} files saved, {skipped:n} left, {failed:n} failed",
+    "other": "{count:n} games, {updated:n} files saved, {skipped:n} left, {failed:n} failed"
   },
   "said.job_media_looked": {
     "one": "{count:n} game checked, {found:n} newer, {unread:n} not read",
@@ -8225,6 +8236,8 @@
   "media_fill.section.waiting": "Waiting for {source}",
   "media_update.section.updated": "Updated",
   "media_update.section.left": "Left as it was",
+  "media_sync.section.synced": "Synced",
+  "media_sync.section.left": "Left as it was",
   "scan.section.gone": "Gone",
   "scan.section.new": "New",
   "tools.get.ready": "Ready to use",

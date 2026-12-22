@@ -6594,6 +6594,12 @@
   "error.media_sync.busy": "Ḿèđîà îš àŀřèàđý ƀèîñĝ šýñçèđ",
   "error.media_sync.blocked": "Ḿèđîà îš ƀèîñĝ çĥàñĝèđ ƀý šöɱèţĥîñĝ èŀšè",
   "error.media_sync.running": "Ḿèđîà îš ƀèîñĝ šýñçèđ",
+  "error.media_sync.profile": "Ûšè 1 ţö 40 ŀèţţèřš, đîĝîţš, šþàçèš, đöţš, đàšĥèš öř ûñđèřšçöřèš",
+  "error.media_sync.nothing": "Ţĥèřè àřè ñö ţàƀŀèš ţö šýñç",
+  "error.media_sync.too_many": "Šýñç ĥàñđŀèš ûþ ţö {limit:n} ţàƀŀèš; ţĥîš ŀîƀřàřý ĥàš {count:n}",
+  "error.media_sync.too_many_roots": "Šýñç ĥàñđŀèš ûþ ţö {limit:n} ƒöŀđèřš öƒ ţàƀŀèš; ţĥîš ŀîƀřàřý ĥàš {count:n}",
+  "error.media_sync.too_big": "Šýñç ĥàñđŀèš ûþ ţö {limit} öƒ ŀîšţîñĝ; ţĥîš ŀîƀřàřý'š îš {size}",
+  "error.media_sync.unknown_scan": "Ţĥàţ šýñç îš ñö ŀöñĝèř řèɱèɱƀèřèđ",
   "error.media_undo.none": "Ţĥèřè îš ñöţĥîñĝ ţö ûñđö ƒöř ţĥàţ ĵöƀ",
   "error.media_undo.running": "Îţ îš šţîŀŀ řûññîñĝ, šö ţĥèřè îš ñöţĥîñĝ ţö ûñđö ýèţ",
   "error.media_undo.failed": {
@@ -7437,6 +7443,7 @@
   "said.spreadsheet_download": "Đöŵñŀöàđîñĝ ţĥè šþřèàđšĥèèţ",
   "said.finding_tables": "Ƒîñđîñĝ ţàƀŀèš",
   "said.game_sent": "Šèñţ {game}",
+  "said.media_sync_fetch": "Ĝèţţîñĝ ţĥè ƒîŀèš ýöû çĥöšè",
   "said.media_fetch": "Đöŵñŀöàđîñĝ ɱèđîà ƒöř {game}",
   "said.media_fill.busy": "{source} îš ƀûšý. Çàřřýîñĝ öñ îñ {minutes:n} ɱîñ.",
   "said.media_fetch_paced": "Đöŵñŀöàđîñĝ ɱèđîà ƒöř {game}. {pace}",
@@ -7468,6 +7475,10 @@
   "said.job_media_replaced": {
     "one": "{count:n} ĝàɱè, {updated:n} řèþŀàçèđ, {failed:n} ƒàîŀèđ",
     "other": "{count:n} ĝàɱèš, {updated:n} řèþŀàçèđ, {failed:n} ƒàîŀèđ"
+  },
+  "said.job_media_synced": {
+    "one": "{count:n} ĝàɱè, {updated:n} ƒîŀèš šàṽèđ, {skipped:n} ŀèƒţ, {failed:n} ƒàîŀèđ",
+    "other": "{count:n} ĝàɱèš, {updated:n} ƒîŀèš šàṽèđ, {skipped:n} ŀèƒţ, {failed:n} ƒàîŀèđ"
   },
   "said.job_media_looked": {
     "one": "{count:n} ĝàɱè çĥèçķèđ, {found:n} ñèŵèř, {unread:n} ñöţ řèàđ",
@@ -8225,6 +8236,8 @@
   "media_fill.section.waiting": "Ŵàîţîñĝ ƒöř {source}",
   "media_update.section.updated": "Ûþđàţèđ",
   "media_update.section.left": "Ŀèƒţ àš îţ ŵàš",
+  "media_sync.section.synced": "Šýñçèđ",
+  "media_sync.section.left": "Ŀèƒţ àš îţ ŵàš",
   "scan.section.gone": "Ĝöñè",
   "scan.section.new": "Ñèŵ",
   "tools.get.ready": "Řèàđý ţö ûšè",

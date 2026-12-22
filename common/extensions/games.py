@@ -17,7 +17,7 @@ import errno
 import logging
 import os
 import unicodedata
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -506,6 +506,46 @@ class ExtensionGames(Offered):
         # treating it as ours to replace.
         media_placement.record_origin(game_dir, written, placed_by, "")
         return written.name
+
+    def sync_scan(self, kinds: Mapping[str, str], profile: str,
+                  client: Mapping[str, str]) -> dict[str, Any]:
+        """What to send a review site about this library, built here so a game marked
+        Private, a path and a file's contents cannot reach the extension. `kinds` is which
+        of the library's media kinds the site knows, each by the type it calls it.
+
+        Answers `{token, payload, tables, left_out}`. `payload` is the request body, ready to
+        send; `token` is handed back to `sync_apply` with the plan the site answers with.
+        Raises RefusedError, sending nothing, where the library is over what the site takes.
+        """
+        self._needs(GAMES_READ)
+        from common.games import media_sync
+
+        found = media_sync.scan(kinds, profile, client)
+        return {"token": found.token, "payload": found.payload, "tables": found.tables,
+                "left_out": found.left_out, "bytes": found.bytes}
+
+    def sync_apply(self, token: str, plan: Sequence[Mapping[str, Any]],
+                   source: str) -> dict[str, Any]:
+        """Write the plan a site answered a `sync_scan` with, as one job with one Undo, from
+        the source `source` this extension registered. Each item is checked against what the
+        scan sent, and only an item the plan marks `replace` takes over a file. Answers
+        `{items: [{n, result, error?}], counts, job}`, which is what the site's report takes.
+        Raises JobBusyError where other media work is running, and nothing is written."""
+        self._needs(GAMES_WRITE)
+        from common.games import media_sync
+        from common.online import sources
+
+        found = sources.named(self._name, source)
+        if found is None:
+            raise ContractError(f"{self._name} has no source {source!r} to sync from")
+        return media_sync.apply(token, plan, found.id)
+
+    def sync_known(self, token: str) -> bool:
+        """Whether a scan is still remembered, so a plan can be applied after a restart."""
+        self._needs(GAMES_READ)
+        from common.games import media_sync
+
+        return media_sync.known(token)
 
     def put_other_media(self, game_id: str, label: str, path: str | Path,
                         table_stem: str = "", replace: bool = False, page: int = 1,
