@@ -383,7 +383,7 @@ async def _membership_changed(context: dict[str, Any], name: str) -> None:
 
 def _games_label(context: dict[str, Any]) -> str:
     got = (context.get("membership") or {}).get("playable")
-    return t("manager.workbench.games") if got is None \
+    return t("manager.workbench.games") if not got \
         else t("manager.workbench.games_counted", count=got)
 
 

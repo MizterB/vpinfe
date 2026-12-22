@@ -854,8 +854,9 @@ def add_action(choices: Any, *, empty: bool, heading: str = "",
             .props("flat dense round size=sm").classes("shrink-0 manager-action") \
             .tooltip(label)
 
-    if empty and after:
-        button = ui.button(items[0][0], icon="add").props("flat dense no-caps size=sm") \
+    if empty and (after or len(items) > 1):
+        said = items[0][0] if after else t("word.add")
+        button = ui.button(said, icon="add").props("flat dense no-caps size=sm") \
             .classes("shrink-0 manager-action")
     else:
         button = ui.button(icon="add").props("flat dense round size=sm") \

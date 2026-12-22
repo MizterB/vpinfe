@@ -11,7 +11,6 @@ from typing import Any
 
 from nicegui import background_tasks, run, ui
 
-from common.config.labels import humanize
 from common.devices import device_client, device_registry, install_identity
 from common.host import action_ops, addresses
 from common.i18n import t
@@ -44,14 +43,6 @@ IMPLIED_BY_KIND: dict[str, set[str]] = {
 }
 
 PRESENT, ABSENT, UNKNOWN = "present", "absent", "unknown"
-
-# What the absence costs, which is what the chip's color means everywhere else in the
-# Manager: an unoffered capability is ordinary, one nothing has asked about is not.
-_CHIP = {
-    PRESENT: ("manager.devices.available_2", "on"),
-    ABSENT: ("manager.devices.not_offered", "off"),
-    UNKNOWN: ("manager.devices.cannot_determined", "unknown"),
-}
 
 # A device there is no way to call back. Not the same as one that is down, and it says
 # which: an install announces the port it answers on, and this one never did.
@@ -1561,20 +1552,6 @@ def _check_now(context: dict[str, Any], ask: Callable[..., Any]) -> Callable[[],
             await rebuild()
 
     return now
-
-
-def capability_rows(context: dict[str, Any]) -> list[tuple[Any, Any]]:
-    device = _of(context)
-    out: list[tuple[Any, Any]] = []
-    for capability in context.get("device_capabilities") or []:
-        state = capability_state(device, capability,
-                                 context.get("local_device_id"),
-                                 context.get("local_capabilities") or set(),
-                                 context.get("reach"))
-        text, level = _CHIP[state]
-        text = t(text)
-        out.append((humanize(capability), panel.state(text, level)))
-    return out or [panel.intro(t("manager.devices.no_features"))]
 
 
 async def log_rows(context: dict[str, Any]) -> list[tuple[Any, Any]]:
