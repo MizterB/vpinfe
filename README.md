@@ -32,6 +32,7 @@ VPinFE connects to what the hobby already has instead of rebuilding it:
 
 - The [Virtual Pinball Spreadsheet](https://virtualpinballspreadsheet.github.io/) names each game and gives its details and update notices.
 - [VPinMediaDB](https://github.com/superhac/vpinmediadb) supplies pictures and videos.
+- [vpxmedia](https://media.vpinplay.com) supplies wheels, logos, flyers, sounds and more, once you enter its key.
 - Your game folders follow the [VPinball table organization standard](https://github.com/vpinball/vpinball/blob/master/docs/FileLayout.md).  Everything VPinFE knows about a game sits in its folder as ordinary files, with the game's details in a plain JSON `.info` file, so there is no database to export from, and a folder moved to another device arrives with what VPinFE knew about it.
 - [vpx-standalone-scripts](https://github.com/jsm174/vpx-standalone-scripts) supply the script fixes that Linux and macOS need, applied to the script a table really runs.
 - [libdof-python](https://github.com/vpinfe/libdof-python) drives DOF, and [libdmdutil-python](https://github.com/vpinfe/libdmdutil-python) drives ZeDMD, Pixelcade and PIN2DMD.

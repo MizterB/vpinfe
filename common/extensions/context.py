@@ -69,7 +69,15 @@ class ExtensionConfig:
         return self._store.settings(self._name)
 
     def set(self, key: str, value: str) -> None:
+        """Stores `value`. A source of this extension that comes with VPinFE and was off for
+        want of a setting is switched on when this is the change that sets it up."""
+        from common.online import sources
+
+        waiting = sources.needing_setup(self._name)
         self._store.set_setting(self._name, key, value)
+        sources.forget_answers(self._name)
+        if waiting:
+            sources.welcome(self._name, waiting)
 
 
 # Events an extension hears only for a scope its manifest declares and its owner sees. Kept

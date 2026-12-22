@@ -149,21 +149,22 @@ def may_fetch() -> bool:
     return sources.may_fetch()
 
 
-def get_json(url: str, *, timeout: int = 15) -> Any:
+def get_json(url: str, *, timeout: int = 15, headers: dict[str, str] | None = None) -> Any:
     """The JSON at `url`, asked as core asks: a timeout, no second ask of a host that said
     to wait, and nothing outside this machine when VPINFE_OFFLINE is set. Needs
-    `net:outbound`. Raises `requests.RequestException`, or ValueError for an unreadable
+    `net:outbound`. `headers` go with the request, for a service that wants a key; keep one
+    out of the address. Raises `requests.RequestException`, or ValueError for an unreadable
     answer."""
     from common.security import http_client
 
-    return http_client.get_json(url, timeout=timeout)
+    return http_client.get_json(url, timeout=timeout, headers=headers)
 
 
-def get_response(url: str, *, timeout: int = 15) -> Any:
+def get_response(url: str, *, timeout: int = 15, headers: dict[str, str] | None = None) -> Any:
     """`get_json`, returning the answer whatever its status."""
     from common.security import http_client
 
-    return http_client.get_response(url, timeout=timeout)
+    return http_client.get_response(url, timeout=timeout, headers=headers)
 
 
 def post_response(url: str, payload: Any = None, *, timeout: int = 15) -> Any:

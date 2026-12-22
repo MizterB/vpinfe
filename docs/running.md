@@ -65,7 +65,7 @@ VPinFE matches each game to its [VPS](https://virtualpinballspreadsheet.github.i
 
 ### Media
 
-VPinFE downloads media for your games from [VPinMediaDB](https://github.com/superhac/vpinmediadb), and never replaces media you chose.
+VPinFE downloads media for your games from [VPinMediaDB](https://github.com/superhac/vpinmediadb) and never replaces media you chose.  Once you enter its key, [vpxmedia](https://media.vpinplay.com) is offered beside it when you add or replace a file.
 
 - **New games** have their missing media downloaded as soon as they are matched.  The switch is **Get Media for New Games**, under **Settings > Library > Automatic**.
 - **Newer versions** are listed, never applied on their own.  When VPinMediaDB replaces a file, the copy VPinFE downloaded for you is listed under **Updates for Your Games** on **Discovery**, and you choose whether to take it.  Media you added or changed is never touched.

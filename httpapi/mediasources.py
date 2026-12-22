@@ -39,9 +39,13 @@ def _trouble(source: sources.Source) -> tuple[str, str]:
 
 def _entry(source: sources.Source) -> dict:
     status, notice = _trouble(source)
+    # A source that comes with VPinFE is shown as its own, except while it waits for
+    # something only its extension's page can take.
+    extension, key = ((source.extension, source.key) if status == sources.NEEDS_SETUP
+                      else source.offered_by)
     return {"id": source.id, "name": source.name, "url": source.url,
             "enabled": sources.enabled(source), "kinds": sorted(source.kinds),
-            "extension": source.offered_by[0], "key": source.offered_by[1],
+            "extension": extension, "key": key,
             "always_on": source.always_on, "versions": source.versions,
             "catalog": source.hands_files, "status": status, "notice": notice}
 

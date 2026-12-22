@@ -136,7 +136,7 @@ ROLES = frozenset({SEARCH, FILL, SYNC})
 # Ids a ledger may hold from a catalog that has since gone. An extension of the same name that
 # comes with VPinFE may register one as its source's whole id; no other extension can take it
 # and be mistaken for that source.
-KEPT_IDS = frozenset({"vpinmediadb"})
+KEPT_IDS = frozenset({"vpinmediadb", "vpxmedia"})
 
 READY = "ready"
 NEEDS_SETUP = "needs_setup"
@@ -564,6 +564,44 @@ def _switched_off() -> set[str]:
 def enabled(source: Source) -> bool:
     """Whether this install has not switched the source off in Settings."""
     return source.always_on or source.id.lower() not in _switched_off()
+
+
+def forget_answers(extension: str) -> None:
+    """Drop what the sources of `extension` said, so a changed setting is asked again."""
+    for one in all_sources():
+        if one.extension == extension:
+            _drop_answers(source_id=one.id)
+
+
+def needing_setup(extension: str) -> frozenset[str]:
+    """The ids of the sources of `extension` that come with VPinFE and are waiting to be set
+    up, read before a change to the extension's settings."""
+    return frozenset(one.id for one in all_sources()
+                     if one.extension == extension and one.ships
+                     and one.status() == NEEDS_SETUP)
+
+
+def welcome(extension: str, waiting: frozenset[str]) -> list[str]:
+    """Switch on, and put first in the install's order, each source in `waiting` that is no
+    longer waiting to be set up: it was off only because it had no key. Answers the ids
+    welcomed. One that is still waiting, or that the person has hidden or ordered, is left
+    as it is."""
+    from common.games.library_policy import get_library_policy
+    from common.settings import config_service
+
+    policy = get_library_policy()
+    placed = {name.lower() for name in (*policy.get("hidden_sources"), *policy.get("source_order"))}
+    ready = [one.id for one in all_sources()
+             if one.extension == extension and one.id in waiting
+             and one.status() != NEEDS_SETUP and one.id.lower() not in placed]
+    if not ready:
+        return []
+    gone = {name.lower() for name in ready}
+    hidden = [name for name in policy.get("hidden_sources") if name.lower() not in gone]
+    order = [name for name in policy.get("source_order") if name.lower() not in gone]
+    config_service.apply({config_service.SETTINGS: {"library": {
+        "hidden_sources": hidden, "source_order": [*ready, *order]}}})
+    return ready
 
 
 # What hands files over directly: the catalogs core fetches from.
