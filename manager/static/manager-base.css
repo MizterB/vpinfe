@@ -838,7 +838,8 @@ body::before {
 .manager-binding-row--listening .manager-binding-field:hover {
   border-color: var(--accent); background: var(--accent-wash);
 }
-.manager-binding-row--listening .manager-binding-field .manager-tier--warn { display: none; }
+.manager-binding-empty { font-size: var(--fs-caption); color: var(--ink-3); }
+.manager-binding-row--listening .manager-binding-field .manager-binding-empty { display: none; }
 /* Fills while a press is kept down, and is full when it becomes a hold. */
 .manager-binding-ring { display: inline-flex; align-self: center; width: 16px; height: 16px; }
 .manager-binding-ring svg { width: 100%; height: 100%; transform: rotate(-90deg); }
@@ -4758,7 +4759,7 @@ a.manager-slot-file, a.manager-slot-file:visited { color: var(--accent); }
 .manager-prow-where { font-size: var(--fs-caption); white-space: nowrap; }
 .manager-prow-where--set { color: var(--accent); }
 .manager-prow-where--none { color: var(--ink-3); }
-.manager-prow-where--missing { color: var(--tier-table); }
+.manager-prow-where--missing { color: var(--ink-3); }
 .manager-screens-sentence { display: flex; flex-wrap: wrap; gap: 0 4px; align-items: baseline; }
 .manager-screens-same { font-size: var(--fs-caption); color: var(--ink-3); }
 
