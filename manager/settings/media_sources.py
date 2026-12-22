@@ -175,14 +175,21 @@ def _row(block: Sources, one: dict[str, Any], at: int, of: int) -> None:
             line = kinds_line(list(one.get("kinds") or []))
             if line:
                 ui.label(line).classes("manager-member-table truncate").tooltip(line)
-        if at >= 0:
-            _moves(block, str(one["id"]), at, of)
-        if one.get("extension"):
-            panel.link_action(t("manager.settings.sources_set_up"),
-                              to=ext_page.address(str(one["extension"])), icon=verbs.GO)()
-        if not waiting:
-            panel.switch(block.is_on(str(one["id"])), _flipper(block, str(one["id"])),
-                         hint=t("manager.settings.sources_use", name=str(one["name"])))()
+        with _slot("set-up"):
+            if one.get("extension"):
+                panel.link_action(t("manager.settings.sources_set_up"),
+                                  to=ext_page.address(str(one["extension"])), icon=verbs.GO)()
+        with _slot("menu"):
+            if at >= 0:
+                _moves(block, str(one["id"]), at, of)
+        with _slot("switch"):
+            if not waiting:
+                panel.switch(block.is_on(str(one["id"])), _flipper(block, str(one["id"])),
+                             hint=t("manager.settings.sources_use", name=str(one["name"])))()
+
+
+def _slot(name: str) -> ui.element:
+    return ui.element("div").classes(f"manager-source-slot manager-source-slot--{name}")
 
 
 def _chip(status: str, notice: str) -> None:
