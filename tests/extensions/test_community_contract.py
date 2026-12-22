@@ -56,6 +56,17 @@ class TheDeclaration(unittest.TestCase):
                          (said["key"], [one["kind"] for one in said["columns"]],
                           said["views"][0]["sort"], said["relation"]["keys"]))
 
+    def test_a_list_can_be_kept_in_its_own_panel(self) -> None:
+        self.ui.list("folders", _rows, title="Folders", columns=COLUMNS, area="panel")
+
+        self.assertEqual("panel", self.ui.declared_lists[0]["area"])
+
+    def test_an_area_that_is_not_one_of_them_is_refused_and_says_what_is_allowed(self) -> None:
+        with self.assertRaises(ContractError) as refused:
+            self.ui.list("folders", _rows, title="Folders", columns=COLUMNS, area="nowhere")
+
+        self.assertIn("panel", str(refused.exception))
+
     def test_a_kind_core_does_not_draw_is_refused(self) -> None:
         with self.assertRaises(ContractError):
             self.ui.list("tables", _rows, title="Site",

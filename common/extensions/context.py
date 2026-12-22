@@ -312,6 +312,9 @@ RAIL_ICONS = frozenset({
 # The groups in the rail a list can be put in, each one core already draws.
 AREAS = ("library", "frontend", "community", "system")
 
+# A list put here has no entry in the rail: it is drawn in its own extension's panel.
+IN_PANEL = "panel"
+
 # The sections of a game's or a table's panel a group can end, each one core already draws.
 PANEL_SECTIONS = ("details", "play", "collections", "guides")
 
@@ -804,16 +807,17 @@ class ExtensionUI:
                                "icon": self._rail_icon("its panel", icon),
                                "title": str(title or "").strip()}
 
-    def _area(self, whose: str, area: Any) -> str:
+    def _area(self, whose: str, area: Any, *, extra: tuple[str, ...] = ()) -> str:
         """`area` as the rail names it, or a ContractError where it is blank or not one the
         rail has: an entry with no home in the navigation has nowhere to be found."""
         named = area.strip() if isinstance(area, str) else area
+        allowed = (*AREAS, *extra)
         if not named:
             raise ContractError(f"{self._name} gives {whose} no area, which says where in the "
-                                f"navigation it goes: one of {', '.join(AREAS)}")
-        if named not in AREAS:
+                                f"navigation it goes: one of {', '.join(allowed)}")
+        if named not in allowed:
             raise ContractError(f"{self._name} puts {whose} in {named!r}, which is not one "
-                                f"of {', '.join(AREAS)}")
+                                f"of {', '.join(allowed)}")
         return str(named)
 
     def _rail_icon(self, whose: str, icon: Any) -> str:
@@ -841,7 +845,8 @@ class ExtensionUI:
              save: Callable[[str, dict], Any] | None = None,
              tier: str = reach.LIBRARY) -> None:
         """A list this extension holds, shown in the rail under `area`, which it must name,
-        drawn with `icon`, one of `RAIL_ICONS`.
+        drawn with `icon`, one of `RAIL_ICONS`. With `area="panel"` it has no entry of its
+        own and is drawn in this extension's own panel, as a section named `title`.
 
         `rows()` answers the rows, each a dict. `status()` answers the line the list's
         page says, text or `{"text", "detail", "to"}`. `acts` is what the title menu
@@ -896,7 +901,7 @@ class ExtensionUI:
         """
         self._needs_ui("a list")
         wanted = str(key or "").strip()
-        where = self._area(f"the list {wanted!r}", area)
+        where = self._area(f"the list {wanted!r}", area, extra=(IN_PANEL,))
         rail_icon = self._rail_icon(f"the list {wanted!r}", icon)
         names = [str((one or {}).get("field") or "").strip() for one in columns]
         if not wanted or not columns or not all(names):
@@ -1131,7 +1136,11 @@ def check_references(ui: ExtensionUI) -> None:
         if one["section"] and one["section"] not in ui.section_functions:
             raise ContractError(f"{ui._name} puts the action {one['key']!r} in the section "
                                 f"{one['section']!r}, which it never declares")
+    in_panel = {one["key"] for one in ui.declared_lists if one.get("area") == IN_PANEL}
     for one in ui.declared_needs:
+        if one["opens"] == "list" and one["to"] in in_panel:
+            raise ContractError(f"{ui._name} has a need {one['kind']!r} that opens the list "
+                                f"{one['to']!r}, which is kept in the extension's own panel")
         if one["to"] not in places[one["opens"]]:
             raise ContractError(f"{ui._name} has a need {one['kind']!r} that opens the "
                                 f"{one['opens']} {one['to']!r}, which it never offers")

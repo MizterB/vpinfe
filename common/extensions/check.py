@@ -19,6 +19,7 @@ from common import i18n
 from common.failures import why
 
 from . import contract, imports, pictures, serving
+from .context import IN_PANEL
 from .host import LOADED, Record, Registry, platform_refusal
 from .store import ExtensionStore
 
@@ -77,7 +78,8 @@ def _report(record: Record, lines: list[str]) -> bool:
         default = f", default {field['default']!r}" if field["default"] else ""
         lines.append(f"settings   {field['key']} ({field['type']}{default})")
     for declared in record.declared_lists:
-        lines.append(f"list       {declared['key']} in {declared['area']}: "
+        lines.append(f"list       {declared['key']} in "
+                     f"{'its own panel' if declared['area'] == IN_PANEL else declared['area']}: "
                      f"{len(declared['columns'])} columns, {len(declared['views'])} views, "
                      f"{len(declared['verbs'])} verbs"
                      + (f", adds {' '.join(declared['add'])}" if declared["add"] else "")

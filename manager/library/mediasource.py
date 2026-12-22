@@ -618,7 +618,7 @@ class _Sources:
         return []
 
     def draw_folder_matches(self, matches: list[dict[str, Any]]) -> None:
-        """The matches of Your Folders, above the browser."""
+        """The matches of Media Folders, above the browser."""
 
     def _first_folder(self, today: str, starts: list[dict[str, Any]]) -> str:
         """Where the host tab opens: the game's own folder where this dialog is for one game."""
@@ -976,7 +976,7 @@ class _Slot(_OnlineTab, _OneFile):
     def draw_folder_matches(self, matches: list[dict[str, Any]]) -> None:
         if not matches:
             return
-        ui.label(t("manager.mediasource.your_folders")).classes("manager-help")
+        ui.label(t("manager.mediasource.media_folders")).classes("manager-help")
         for offer in matches:
             name = str(offer.get("name") or "")
             src = self.library.folder_file_url(str(offer["source"]), str(offer["index_key"]))

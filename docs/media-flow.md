@@ -102,7 +102,7 @@ Relevant code:
 A theme never needs to know. Whatever puts a file in a game's folder, discovery above finds it by name and the rest of this page applies unchanged. Files arrive from:
 
 - the person, by upload, capture or recording;
-- a media source, in the order **Settings > Library > Media** lists them. A source answers for a game and kind with offers, and core fetches the first one that has it. Sources are the VPS spreadsheet (always on), the extensions that come with VPinFE (VPinMediaDB, vpxmedia, Media Folders, shown as Your Folders) and any extension that contributes one, see [offers](extensions/reference/offers.md);
+- a media source, in the order **Settings > Library > Media** lists them. A source answers for a game and kind with offers, and core fetches the first one that has it. Sources are the VPS spreadsheet (always on), the extensions that come with VPinFE (VPinMediaDB, vpxmedia, Media Folders) and any extension that contributes one, see [offers](extensions/reference/offers.md);
 - another tool that writes into the same folders.
 
 Core records each file it places in the game's `.info` (`assets`): the source, a hash, the source's version where it names one, and the size and date it saw. The record is what lets a later scan say a file is still the source's, or has been changed by someone else, in which case the record is dropped and the file is left alone. Core never replaces a file because the source has a newer one: the newer file is offered under Updates for Your Games, and taking it keeps the old file's name, so a tool that counts files by name sees no second copy.

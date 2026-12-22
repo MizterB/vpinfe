@@ -7,7 +7,7 @@
 - **Manager** - The Visual Pinball Input page can set Open Pinball Device buttons.
 - **Manager** - Media comes from the sources listed on Settings > Library > Media, in the order you drag them into. Each game takes a file from the first source that has it, and each source has a switch and a Fill Them Now button.
 - **Manager** - vpxmedia, a source of wheels, logos, flyers, sounds and more, comes with VPinFE and turns on when you enter its key in Setup or on its page. Review on vpxmedia lists your tables to the site and takes only what you choose there.
-- **Manager** - Your Folders reads folders you already have, in the Popper, PinballX or PinballY layout or plain files named for the game. Your folders are never changed.
+- **Manager** - Media Folders reads folders you already have, in the Popper, PinballX or PinballY layout or plain files named for the game. Your folders are never changed.
 - **Manager** - Update on a game and Update All take the newer files Updates for Your Games lists, and Undo on the finished job in Jobs puts everything back.
 
 ### Changes you may notice

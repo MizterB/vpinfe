@@ -71,7 +71,8 @@ class TheApi(_Registered):
     def test_it_is_listed_with_what_it_declares(self) -> None:
         self.assertEqual(
             {"id": ID, "name": "Made Up", "url": "https://example.invalid/", "enabled": True,
-             "kinds": ["wheel"], "extension": "", "key": "", "always_on": False,
+             "kinds": ["wheel"], "extension": "", "key": "", "contributor": "",
+             "always_on": False,
              "versions": True, "catalog": True, "status": "ready", "notice": "",
              "folders": False, "fillable_games": 0},
             self.listed())

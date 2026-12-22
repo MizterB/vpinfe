@@ -22,10 +22,8 @@ from common.media.media_specs import media_label_map
 from common.online import sources as source_registry
 from manager.extensions import ext_page
 from manager.kit import arrange, offload, panel, verbs
-from manager.kit.api import ApiClient
 from manager.kit.data import Library
 from manager.kit.on_page import on_page
-from manager.library import media_fill
 
 MOVED = "hub_media_sources_moved"
 KEY = "media_sources_block"
@@ -54,10 +52,8 @@ class Sources:
     control back."""
 
     def __init__(self, library: Library, found: list[dict[str, Any]],
-                 policy: dict[str, Any], redraw: Callable[[], None] | None = None,
-                 state: dict[str, Any] | None = None) -> None:
+                 policy: dict[str, Any], redraw: Callable[[], None] | None = None) -> None:
         self.library = library
-        self.state: dict[str, Any] = state if state is not None else {}
         self.found = [one for one in found if not one.get("always_on")]
         self.redraw: Callable[[], None] = redraw or (lambda: None)
         self.off = {one.lower() for one in _listed(policy.get(HIDDEN_KEY))}
@@ -102,7 +98,6 @@ class Sources:
             if await self._write({ORDER_KEY: saved}):
                 self.order = saved
                 self.found = [*shown, *self.others]
-                await self.recount()
         # Drawn again either way: a drop leaves the row where it landed, and a refusal
         # must not leave the list showing an order that was never saved.
         self.redraw()
@@ -110,38 +105,6 @@ class Sources:
     async def step(self, source_id: str, by: int) -> None:
         at = [one["id"] for one in self.ordered].index(source_id)
         await self.moved({"from": at, "to": at + by})
-
-    async def fill(self, source_id: str) -> None:
-        """One job for every slot this source has a file for; the list is read again once
-        it ends, since what it still has to give has changed."""
-        await media_fill.get(lambda: ApiClient().fill_from_source(source_id), self.state,
-                             self.reload)
-
-    async def reload(self) -> None:
-        await self.recount()
-        self.redraw()
-
-    async def settle(self) -> None:
-        """The counts, read after the page is up since they read the whole library; the
-        list is drawn again only when one differs."""
-        before = self._counts()
-        await self.recount()
-        if before != self._counts():
-            self.redraw()
-
-    async def recount(self) -> None:
-        """Take the games each source could fill from the API again, leaving the rows as
-        they are. Which source a slot is counted for follows the order and the switches."""
-        try:
-            counts = {str(one["id"]): int(one.get("fillable_games") or 0)
-                      for one in await offload.io(self.library.media_sources, True)}
-        except Exception:  # noqa: BLE001 - the counts drawn stay
-            return
-        for one in self.found:
-            one["fillable_games"] = counts.get(str(one["id"]), 0)
-
-    def _counts(self) -> list[int]:
-        return [int(one.get("fillable_games") or 0) for one in self.found]
 
     async def flip(self, source_id: str, wanted_on: bool) -> None:
         async with self._turn:
@@ -151,11 +114,9 @@ class Sources:
             else:
                 off.add(source_id.lower())
             saved = await self._write({HIDDEN_KEY: sorted(off)})
-            counted = self._counts()
             if saved:
                 self.off = off
-                await self.recount()
-        if not saved or counted != self._counts():
+        if not saved:
             self.redraw()
 
 
@@ -168,24 +129,13 @@ async def moved(state: dict[str, Any], event: Any) -> None:
 
 async def entries(library: Library, state: dict[str, Any] | None) -> list[tuple[Any, ...]]:
     """The section's rows for the page's list of facts."""
-    held: list[Sources] = []
-
-    async def settle() -> None:
-        for _ in range(40):
-            if held:
-                await held[0].settle()
-                return
-            await asyncio.sleep(0.25)
-
-    ui.timer(0.3, settle, once=True)
     try:
         found = await offload.io(library.media_sources)
         policy = await offload.io(library.library_policy)
     except Exception as exc:  # noqa: BLE001 - a settings page says why, never 500s
         return [(panel.HEADING, t("manager.settings.heading_sources")),
                 panel.intro(t("said.settings_unreadable"), hint=why(exc))]
-    block = Sources(library, found, policy, state=state)
-    held.append(block)
+    block = Sources(library, found, policy)
     if state is not None:
         state[KEY] = block
     rows = panel.region(partial(draw, block))
@@ -211,10 +161,23 @@ def _more() -> None:
                           icon=verbs.GO)()
 
 
+# A press on a control inside the row is the control's, not the row's.
+_OPENS = ("(e) => { if (!e.target.closest('button, a, input, .q-toggle, "
+          ".manager-drag-handle, .q-menu')) emit(); }")
+
+
 def _row(block: Sources, one: dict[str, Any], at: int, of: int) -> None:
     status = str(one.get("status") or source_registry.READY)
     waiting = status in (source_registry.NEEDS_SETUP, source_registry.NO_FOLDERS)
-    with ui.row().classes("items-center gap-2 w-full no-wrap manager-member-row"):
+    home = str(one.get("contributor") or one.get("extension") or "")
+    row = ui.row().classes("items-center gap-2 w-full no-wrap manager-member-row")
+    if home:
+        row.classes("manager-source-row--opens").props("data-opens tabindex=0 role=link")
+        to = ext_page.address(home)
+        row.on("click", lambda _e=None: ui.navigate.to(to), js_handler=_OPENS)
+        row.on("keydown.enter", lambda _e=None: ui.navigate.to(to),
+               js_handler="(e) => { if (e.target === e.currentTarget) emit(); }")
+    with row:
         if at >= 0:
             ui.icon(verbs.DRAG).classes("manager-drag-handle") \
                 .props("tabindex=0 role=button").tooltip(t("manager.workbench.drag_hint"))
@@ -225,14 +188,6 @@ def _row(block: Sources, one: dict[str, Any], at: int, of: int) -> None:
             line = kinds_line(list(one.get("kinds") or []))
             if line:
                 ui.label(line).classes("manager-member-table truncate").tooltip(line)
-            _fillable(block, one)
-        with _slot("set-up"):
-            if one.get("extension"):
-                word = ("manager.settings.sources_folders"
-                        if one.get("folders") and status == source_registry.READY
-                        else "manager.settings.sources_set_up")
-                panel.link_action(t(word), to=ext_page.address(str(one["extension"])),
-                                  icon=verbs.GO)()
         with _slot("menu"):
             if at >= 0:
                 _moves(block, str(one["id"]), at, of)
@@ -240,20 +195,6 @@ def _row(block: Sources, one: dict[str, Any], at: int, of: int) -> None:
             if not waiting:
                 panel.switch(block.is_on(str(one["id"])), _flipper(block, str(one["id"])),
                              hint=t("manager.settings.sources_use", name=str(one["name"])))()
-
-
-def _fillable(block: Sources, one: dict[str, Any]) -> None:
-    """How many games already here lack media this source has, and the button that gets it.
-    Drawn only for a source that is on and has something to give."""
-    count = int(one.get("fillable_games") or 0)
-    if not count or not block.is_on(str(one["id"])):
-        return
-    with ui.row().classes("items-center gap-2 no-wrap"):
-        ui.label(t("manager.settings.sources_fillable", count=count)) \
-            .classes("manager-member-table truncate")
-        panel.action(t("manager.settings.sources_fill"), partial(block.fill, str(one["id"])),
-                     inline=True, icon=verbs.FETCH,
-                     hint=t("manager.settings.sources_fill.help"))()
 
 
 def _slot(name: str) -> ui.element:

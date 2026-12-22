@@ -985,12 +985,13 @@ body::before {
   border-radius: 6px;
   line-height: 1.25;
 }
-/* A source row keeps its Set Up, menu and switch in the same place whether or not it has
-   each one, so the controls line up down the list. */
+/* A source row keeps its menu and switch in the same place whether or not it has each
+   one, so the controls line up down the list. */
 .manager-source-slot { display: flex; justify-content: flex-end; flex-shrink: 0; }
-.manager-source-slot--set-up { width: 7rem; }
 .manager-source-slot--menu { width: 2.25rem; }
 .manager-source-slot--switch { width: 3.25rem; }
+.manager-source-row--opens { cursor: pointer; }
+.manager-source-row--opens:hover { background: var(--accent-wash); }
 /* A row that has just been added, lit in the drop colour and let go. */
 @keyframes manager-member-arrived { from { background-color: var(--drop-lit); } }
 .manager-member-row--new { animation: manager-member-arrived 2.4s ease-out; }

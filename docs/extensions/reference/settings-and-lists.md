@@ -92,6 +92,13 @@ rows with one id mean the extension could not answer
 | `community` | Community | always |
 | `system` | System | always |
 
+`area="panel"` gives a list no place in the rail.  It is drawn in its own extension's panel, as a
+section named by `title`, with the actions its `add` names above it, its `acts` that run an action
+as lines, and each row's `verbs` in a menu (a row needs an `id` to have one).  Use it for a short
+list that belongs to one extension, such as the folders it reads.  Left out of the rail, it is not
+offered a page of its own, a need cannot open it, and its title is not compared with another
+list's.
+
 A list is in the rail only while its extension runs.  A page still open when the extension
 stops says Off, or Stopped with the reason, in place of Refresh, and the list is not asked.
 

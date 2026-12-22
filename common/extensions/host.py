@@ -29,7 +29,7 @@ from common.values import newer_version, parse_version
 
 from . import catalogs, contributions, dependencies, reach
 from . import fingerprint as fingerprints
-from .context import ExtensionApps, ExtensionContext, check_play, check_references
+from .context import IN_PANEL, ExtensionApps, ExtensionContext, check_play, check_references
 from .contract import (
     MANIFEST_NAME,
     ContractError,
@@ -503,6 +503,11 @@ class Record:
                                    self.display_name)[0],
                 "share_help": self.said("", "account.share.help")[0]}
 
+    def _sources(self) -> list[dict[str, Any]]:
+        """The online sources it contributed, and whether each fills what a game is missing."""
+        return [{"id": one.id, "name": one.name, "fills": sources.FILL in one.plays}
+                for one in sources.all_sources() if one.extension == self.name]
+
     def as_dict(self) -> dict[str, Any]:
         found = self.manifest.as_dict() if self.manifest else {"name": self.name}
         return {**found, "display_name": self.display_name,
@@ -530,6 +535,7 @@ class Record:
                 "waiting": self._waiting(),
                 "sections": self.sections() if self.running else [],
                 "panels": self.panels() if self.running else [],
+                "sources": self._sources() if self.running else [],
                 "needs": [dict(one) for one in self.declared_needs] if self.running else [],
                 "account": self.account_declared() if self.running else {}}
 
@@ -847,9 +853,11 @@ class Registry:
         core = {i18n.t(f"manager.section.{one}").casefold() for one in CORE_SECTIONS}
         theirs = {(one["area"], one["title"].casefold())
                   for other in self._records.values() if other is not record and other.running
-                  for one in [*other.lists(), *other.panels()]}
+                  for one in [*other.lists(), *other.panels()] if one["area"] != IN_PANEL}
         for kind, shown in (("list", record.lists()), ("panel", record.panels())):
             for one in shown:
+                if one["area"] == IN_PANEL:
+                    continue
                 title = one["title"].casefold()
                 if title in core or (one["area"], title) in theirs:
                     raise ContractError(f"{record.name} titles a {kind} {one['title']!r}, "

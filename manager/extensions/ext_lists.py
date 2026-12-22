@@ -18,6 +18,7 @@ from nicegui import ui
 
 from common import icons
 from common.devices import install_identity
+from common.extensions.context import IN_PANEL
 from common.extensions.host import SWITCHED_OFF
 from common.failures import why
 from common.games import rankings
@@ -91,7 +92,7 @@ def lists(extensions: Sequence[dict[str, Any]]) -> list[tuple[dict, dict]]:
     """(extension, list) for every list a running extension declares."""
     return [(one, declared) for one in extensions
             if str(one.get("state") or "") == "loaded"
-            for declared in one.get("lists") or []]
+            for declared in one.get("lists") or [] if declared["area"] != IN_PANEL]
 
 
 # What gates an extension's list, by the area it asked for: the feature that owns the
@@ -110,6 +111,8 @@ def nav_items(extensions: Sequence[dict[str, Any]]) -> dict[str, tuple]:
         name = str(one.get("name") or "")
         for declared in one.get("lists") or []:
             area = str(declared["area"])
+            if area == IN_PANEL:
+                continue
             found.setdefault(area, []).append((
                 view_key(name, str(declared.get("key") or "")),
                 str(declared.get("title") or ""), str(declared.get("icon") or ICON),

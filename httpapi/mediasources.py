@@ -50,7 +50,7 @@ def _entry(source: sources.Source, fillable: int = 0) -> dict:
                       else source.offered_by)
     return {"id": source.id, "name": source.name, "url": source.url,
             "enabled": sources.enabled(source), "kinds": sorted(source.kinds),
-            "extension": extension, "key": key,
+            "extension": extension, "key": key, "contributor": source.extension,
             "always_on": source.always_on, "versions": source.versions,
             "catalog": source.hands_files, "status": status, "notice": notice,
             "folders": source.files is not None, "fillable_games": fillable}

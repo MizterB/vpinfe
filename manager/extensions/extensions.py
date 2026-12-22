@@ -518,11 +518,13 @@ def has_settings(context: dict[str, Any]) -> bool:
 async def actions_section(context: dict[str, Any]) -> None:
     record = context["extension"]["record"] or {}
     with ui.column().classes("gap-0 manager-form w-full"):
-        panel.facts(ui, ext_page.action_entries(record, refiller(context)))
+        panel.facts(ui, ext_page.action_entries(record, refiller(context),
+                                                context.get("state")))
 
 
 def has_actions(context: dict[str, Any]) -> bool:
-    return bool(ext_page.unplaced(context["extension"]["record"] or {}))
+    record = context["extension"]["record"] or {}
+    return bool(ext_page.unplaced(record) or ext_page.fillers(record))
 
 
 def _runs_later(entry: dict[str, Any]) -> bool:

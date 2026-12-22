@@ -891,8 +891,9 @@ class Listed(Served):
     def test_settings_lists_it_with_the_kinds_it_offers_and_who_offers_it(self) -> None:
         self.assertEqual({"id": f"{NAME}.files", "name": "Example Files", "url": "",
                           "enabled": True, "kinds": sorted(KINDS), "extension": NAME,
-                          "key": "files", "always_on": False, "versions": False,
-                          "catalog": False, "status": "ready", "notice": "", "folders": False,
+                          "key": "files", "contributor": NAME, "always_on": False,
+                          "versions": False, "catalog": False, "status": "ready", "notice": "",
+                          "folders": False,
                           "fillable_games": 0},
                          self.listed())
 

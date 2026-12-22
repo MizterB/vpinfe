@@ -19,8 +19,10 @@ from urllib.parse import quote
 from nicegui import run, ui
 
 from common.extensions import dependencies, host
+from common.extensions.context import IN_PANEL
 from common.failures import why
 from common.i18n import t
+from common.online import sources as source_registry
 from common.security import accepted
 from manager.extensions import ext_action, ext_mark
 from manager.kit import confirm, deeplink, folder_picker, offload, panel, verbs
@@ -110,9 +112,16 @@ def unplaced(extension: dict) -> list[dict]:
     has not placed in a section, less the ones that need a line chosen."""
     if extension.get("state") != host.LOADED:
         return []
-    only = line_only(extension)
+    only = line_only(extension) | panel_list_adds(extension)
     return [one for one in extension.get("actions") or []
             if not one.get("section") and one.get("key") not in only]
+
+
+def panel_list_adds(extension: dict) -> set[str]:
+    """The actions that put something into a list the extension keeps in its own panel: the
+    list draws them, so Actions does not repeat them."""
+    return {str(each["action"]) for one in extension.get("lists") or []
+            if one.get("area") == IN_PANEL for each in one.get("add") or []}
 
 
 def placed(extension: dict, section: str) -> list[dict]:
@@ -122,13 +131,71 @@ def placed(extension: dict, section: str) -> list[dict]:
     return [one for one in extension.get("actions") or [] if one.get("section") == section]
 
 
-def action_entries(extension: dict, refill: Callable[[], None]) -> list[tuple[Any, ...]]:
-    """What the extension can be asked to do, where its author has not said where."""
-    offered = unplaced(extension)
-    if not offered:
+def fillers(extension: dict) -> list[dict]:
+    """The online sources the extension contributed that can fill what games are missing."""
+    if extension.get("state") != host.LOADED:
         return []
-    return [(panel.FULL, lambda: action_lines(offered, str(extension.get("name") or ""),
-                                              refill))]
+    return [one for one in extension.get("sources") or [] if one.get("fills")]
+
+
+def action_entries(extension: dict, refill: Callable[[], None],
+                   state: dict[str, Any] | None = None) -> list[tuple[Any, ...]]:
+    """What the extension can be asked to do, where its author has not said where, then
+    what core offers for the sources it contributed."""
+    offered = unplaced(extension)
+    found: list[tuple[Any, ...]] = []
+    if offered:
+        found.append((panel.FULL, lambda: action_lines(offered,
+                                                       str(extension.get("name") or ""),
+                                                       refill)))
+    if fillers(extension):
+        found.append((panel.FULL, lambda: fill_lines(fillers(extension), state or {})))
+    return found
+
+
+async def _nothing_to_fill(source: dict) -> str:
+    """Why a fill from the source would get nothing, in words for the person, or "" when it
+    would. An unreadable answer is "" too, so the fill itself says what went wrong."""
+    try:
+        listed = await offload.io(ApiClient().media_sources, True)
+    except Exception:  # noqa: BLE001 - the fill reports its own failure
+        return ""
+    found = next((one for one in listed if one.get("id") == source["id"]), None)
+    if found is None:
+        return ""
+    name = str(source["name"])
+    if not found.get("enabled", True) or found.get("status") != source_registry.READY:
+        return t("manager.ext_page.fill_off", name=name)
+    if not int(found.get("fillable_games") or 0):
+        return t("manager.ext_page.fill_none", name=name)
+    return ""
+
+
+def fill_lines(found: list[dict], state: dict[str, Any]) -> None:
+    """One line for each source that can fill: it gets everything missing that the source
+    has, as one job that can be undone. Named by its source where there are several."""
+    from manager.library import media_fill
+
+    with ui.element("div").classes("manager-acts"):
+        for source in found:
+            @on_page
+            async def run(_event: Any = None, source: dict = source) -> None:
+                if said := await _nothing_to_fill(source):
+                    ui.notify(said, type="info")
+                    return
+                await media_fill.get(
+                    lambda: ApiClient().fill_from_source(str(source["id"])), state,
+                    lambda: None)
+
+            with ui.element("div").props("role=button tabindex=0").classes("manager-act") \
+                    .on("click", run).on("keydown.enter", run):
+                ui.icon(verbs.FETCH).classes("manager-act-icon")
+                with ui.element("div").classes("min-w-0"):
+                    ui.label(t("manager.ext_page.fill_label")
+                             if len(found) == 1 else
+                             t("manager.ext_page.fill_label_for", name=str(source["name"]))) \
+                        .classes("manager-act-name")
+                    ui.label(t("manager.ext_page.fill_does")).classes("manager-act-does")
 
 
 def origin_chip(extension: dict) -> Callable[[], None] | None:
