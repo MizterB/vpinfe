@@ -5318,6 +5318,17 @@ svg.manager-cell-noart {
   }
   .manager-fact-aside, .manager-binding-aside { grid-column: 1; }
 }
+/* An extension's panel is drawn by the workbench, not inside the sections box above, so at
+   a phone's width the Key box shared 72px with its Clear button.  The same stacking, keyed
+   to the workbench's own width. */
+@container (max-width: 659px) {
+  .manager-workbench-body .manager-facts { grid-template-columns: minmax(0, 1fr); }
+  .manager-workbench-body .manager-fact-label {
+    grid-row: auto; align-self: start;
+    padding-block: 4px 0; margin-bottom: -4px;
+  }
+  .manager-workbench-body .manager-fact-aside { grid-column: 1; }
+}
 
 .manager-bar { height: 6px; border-radius: 3px; background: var(--bar-track); }
 .manager-bar > div { height: 100%; border-radius: 3px; background: var(--accent); }

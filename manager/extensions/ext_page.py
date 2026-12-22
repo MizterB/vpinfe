@@ -164,8 +164,10 @@ async def _nothing_to_fill(source: dict) -> str:
     if found is None:
         return ""
     name = str(source["name"])
-    if not found.get("enabled", True) or found.get("status") != source_registry.READY:
+    if not found.get("enabled", True):
         return t("manager.ext_page.fill_off", name=name)
+    if found.get("status") != source_registry.READY:
+        return t("manager.ext_page.fill_setup", name=name)
     if not int(found.get("fillable_games") or 0):
         return t("manager.ext_page.fill_none", name=name)
     return ""
