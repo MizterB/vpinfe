@@ -150,8 +150,13 @@ class Walk:
     async def act(self, key: str) -> dict:
         # No `ready` gate: an act is often what a step needs pressed to become ready
         # (Connect) rather than something it is withheld until.
-        self.step = await self.calls.act(key, self.values, str(self.step.get("step") or ""))
-        return self.step
+        here = str(self.step.get("step") or "")
+        found = await self.calls.act(key, self.values, here)
+        # An act that moves to another step (Skip) is a way forward Back has to undo.
+        if str(found.get("step") or "") != here:
+            self.history.append(self.step)
+        self.step = found
+        return found
 
     async def goto(self, step_key: str) -> dict:
         # Through `first`, not `check` - reopening a done step asks nothing new of it,

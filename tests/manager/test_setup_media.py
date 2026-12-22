@@ -8,6 +8,7 @@ from typing import Any
 from unittest import mock
 
 from common.devices import install_setup
+from manager.kit import wizard
 from manager.kit.api import ApiError
 from manager.setup import setup, setup_media, setup_tables
 from tests.manager.test_setup_page import _Fresh
@@ -68,6 +69,17 @@ class MediaStepTests(_Fresh):
         client.ext_put.assert_not_called()
         self.assertEqual(answer["step"], setup.TABLES)
         self.assertIn(setup.MEDIA, install_setup.answered())
+
+    def test_back_after_skip_returns_to_the_media_step(self) -> None:
+        session = _session()
+        media = {"step": setup.MEDIA}
+        walk = wizard.Walk(setup.calls(session), media)
+
+        with mock.patch.object(setup_tables, "ask", mock.AsyncMock(return_value={"step": "x"})):
+            moved = _ran(walk.act(setup_media.SKIP))
+
+        self.assertEqual(moved["step"], setup.TABLES)
+        self.assertIs(walk.back(), media)
 
 
 if __name__ == "__main__":

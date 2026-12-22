@@ -3104,7 +3104,8 @@ class MediaSource(ApiModel):
     folders on this device, so its offers carry a key and not an address. `catalog` says core
     fetches its files, and so its place in the list is the order it is asked in; `status` is
     `ready`, `needs_setup`, `no_folders`, `folder_not_found` or `unreachable`, with `notice`
-    the sentence that says why."""
+    the sentence that says why. `fillable_games` is how many games already in the library lack
+    a file this source would fill the slot with, counted from what it holds now."""
 
     id: str
     name: str
@@ -3119,6 +3120,7 @@ class MediaSource(ApiModel):
     status: str = "ready"
     notice: str = ""
     folders: bool = False
+    fillable_games: int = 0
 
 
 class MediaSourceList(ApiModel):

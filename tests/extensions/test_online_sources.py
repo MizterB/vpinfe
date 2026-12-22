@@ -892,7 +892,8 @@ class Listed(Served):
         self.assertEqual({"id": f"{NAME}.files", "name": "Example Files", "url": "",
                           "enabled": True, "kinds": sorted(KINDS), "extension": NAME,
                           "key": "files", "always_on": False, "versions": False,
-                          "catalog": False, "status": "ready", "notice": "", "folders": False},
+                          "catalog": False, "status": "ready", "notice": "", "folders": False,
+                          "fillable_games": 0},
                          self.listed())
 
     def test_its_switch_follows_what_settings_has_switched_off(self) -> None:
