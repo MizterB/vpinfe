@@ -990,6 +990,12 @@ body::before {
 .manager-source-slot { display: flex; justify-content: flex-end; flex-shrink: 0; }
 .manager-source-slot--menu { width: 2.25rem; }
 .manager-source-slot--switch { width: 3.25rem; }
+/* At a phone's width the row gives up its spare room, so the source's name is whole. */
+@container (max-width: 420px) {
+  .manager-media-source { column-gap: 4px; padding-inline: 4px; }
+  .manager-media-source .manager-source-slot--menu { width: 1.75rem; }
+  .manager-media-source .manager-source-slot--switch { width: 2.5rem; }
+}
 .manager-source-row--opens { cursor: pointer; }
 .manager-source-row--opens:hover { background: var(--accent-wash); }
 /* A row that has just been added, lit in the drop colour and let go. */
@@ -1764,7 +1770,7 @@ body:has(.q-menu.manager-detailed) .q-tooltip.manager-menu-tip { display: none !
   white-space: pre-line;
   max-width: 340px;
 }
-.q-notification__message { white-space: pre-line; }
+.q-notification__message { white-space: pre-line; overflow-wrap: anywhere; min-width: 0; }
 /* A progress note leaves the moment its work is done, not over Quasar's 1s fade. */
 .q-notification[class*="-leave-active"]:has(.q-spinner) { transition: none; }
 
@@ -2132,6 +2138,20 @@ body:has(.q-menu.manager-detailed) .q-tooltip.manager-menu-tip { display: none !
    cropped by the parent instead of ellipsized. */
 .manager-panel-header .manager-workbench-title,
 .manager-panel-header .manager-workbench-label { max-width: 100%; }
+/* What an extension does is a sentence, so it is not set as a caption. */
+.manager-panel-header .manager-ext-picture--title + * .manager-workbench-label {
+  color: var(--ink-3);
+  text-transform: none;
+  letter-spacing: normal;
+  line-height: 1.2;
+}
+/* A phone has no hover to read a cut line by, so it wraps there. */
+@container (max-width: 420px) {
+  .manager-panel-header .manager-ext-picture--title + * .manager-workbench-label {
+    white-space: normal;
+    padding-bottom: 2px;
+  }
+}
 
 .manager-workbench-title {
   color: var(--ink);

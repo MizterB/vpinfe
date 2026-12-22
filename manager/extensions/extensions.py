@@ -38,7 +38,7 @@ from manager.settings import settings
 
 logger = logging.getLogger("vpinfe.manager.extensions.extensions")
 
-SCOPE = "manager.extensions.columns"
+SCOPE = ext_page.LIST_SCOPE
 
 RELEASE_NEWER, RELEASE_CURRENT, RELEASE_NONE, RELEASE_UNSUPPORTED = (
     "newer", "current", "none", "unsupported")
@@ -101,7 +101,7 @@ VIEWS: dict[str, list[str] | views.Preset] = {
     "manager.view.updates": views.Preset(
         columns=_SHOWN, filters={"status": {"values": [UPDATE]}},
         help=t("manager.view.extensions_updates.help")),
-    "manager.view.extensions_available": views.Preset(
+    ext_page.AVAILABLE_VIEW: views.Preset(
         columns=_SHOWN, filters={"status": {"values": [NOT_INSTALLED]}}),
 }
 
@@ -221,8 +221,13 @@ def rows(entries: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return [when.said(_row(one), "updated") for one in entries]
 
 
-def author_of(entry: dict[str, Any]) -> str:
+def description_of(entry: dict[str, Any]) -> str:
     """The line under the name, in the grid and over the panel alike."""
+    record, listed = entry["record"] or {}, entry["listed"] or {}
+    return str(record.get("description") or listed.get("description") or "")
+
+
+def author_of(entry: dict[str, Any]) -> str:
     record, listed = entry["record"] or {}, entry["listed"] or {}
     return str(record.get("author") or listed.get("author") or "")
 
@@ -230,7 +235,7 @@ def author_of(entry: dict[str, Any]) -> str:
 def _row(entry: dict[str, Any]) -> dict[str, Any]:
     listed = entry["listed"] or {}
     return {"id": entry["name"], "name": shown(entry), "picture": _picture(entry),
-            "said": author_of(entry),
+            "said": description_of(entry),
             "status": status(entry), "trust": trust_state(entry),
             "version": version_of(entry), "updated": str(listed.get("updated") or ""),
             "repository": (ext_mark.source_shown(repository_of(entry))
@@ -445,9 +450,6 @@ async def details(context: dict[str, Any]) -> None:
 
     with ui.column().classes("gap-0 manager-form w-full min-w-0"):
         entries: list[tuple[Any, ...]] = []
-        description = str((record or {}).get("description") or listed.get("description") or "")
-        if description:
-            entries.append(panel.intro(description))
         entries += [(panel.FULL, one) for one in _findings(entry, library, again, refill)]
         if record is not None:
             entries.append(ext_page.enabled_row(record, refill))
@@ -524,7 +526,7 @@ async def actions_section(context: dict[str, Any]) -> None:
 
 def has_actions(context: dict[str, Any]) -> bool:
     record = context["extension"]["record"] or {}
-    return bool(ext_page.unplaced(record) or ext_page.fillers(record))
+    return bool(ext_page.unplaced(record) or ext_page.unlisted_fillers(record))
 
 
 def _runs_later(entry: dict[str, Any]) -> bool:

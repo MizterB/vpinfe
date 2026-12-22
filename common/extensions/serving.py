@@ -378,6 +378,37 @@ def list_verb(record: Record, key: str, verb: str, ids: list[str],
     return _message(record, at, called(record, at, chosen["run"], rows))
 
 
+def list_verb_undo(record: Record, key: str, verb: str, ids: list[str],
+                   need: Need | None = None) -> dict:
+    """Ask the extension to put back what a verb took. The ids are not looked up, since
+    what they named may be gone."""
+    functions = _list(record, key)
+    chosen = functions.verbs.get(verb)
+    if chosen is None or chosen["undo"] is None:
+        raise NotFoundError(i18n.t("error.extensions.no_verb", display=record.display_name,
+                                   key=verb))
+    _need(record, need, chosen["run"], functions.tier, f"list:{key}")
+    at = f"list {key} verb {verb} undo"
+    return _message(record, at, called(record, at, chosen["undo"], list(dict.fromkeys(ids))))
+
+
+def list_order(record: Record, key: str, ids: list[str],
+               need: Need | None = None) -> dict:
+    """Put a list's rows in the order of `ids`, which names each row it holds once."""
+    functions = _list(record, key)
+    if functions.order is None:
+        raise NotFoundError(i18n.t("error.extensions.no_order", display=record.display_name,
+                                   key=key))
+    _need(record, need, functions.order, functions.tier, f"list:{key}")
+    held = [row["id"] for row in list_rows(record, key, addressed=False)["rows"]
+            if "id" in row]
+    if sorted(ids) != sorted(held):
+        raise RefusedError(i18n.t("error.extensions.order_rows",
+                                  display=record.display_name))
+    at = f"list {key} order"
+    return _message(record, at, called(record, at, functions.order, list(ids)))
+
+
 def _detail(record: Record, key: str) -> Any:
     found = _list(record, key).detail
     if found is None:

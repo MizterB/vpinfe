@@ -144,7 +144,7 @@ the third file.
 ```json
 {
   "name": "Example Scores",
-  "description": "Lists, flags, removes and posts the scores on Example Scores.",
+  "description": "Lists and posts scores on Example Scores",
   "log.started": "Example Scores started"
 }
 ```
@@ -1415,7 +1415,7 @@ def register(ctx):
 
 ```json
 {
-  "description": "Lists, flags, removes and posts the scores on Example Scores.",
+  "description": "Lists and posts scores on Example Scores",
   "log.started": "Example Scores started",
   "settings.site.label": "Site",
   "settings.site.help": "Where the scores are read from.  Blank uses {default}",

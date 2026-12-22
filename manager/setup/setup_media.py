@@ -46,7 +46,7 @@ class Media:
 
 def _read() -> Media:
     for one in ApiClient().media_sources():
-        if one.get("id") == EXTENSION:
+        if one.get("id") == EXTENSION and one.get("enabled", True):
             return Media(here=True, held=one.get("status") != NEEDS_SETUP,
                          url=str(one.get("url") or ""))
     return Media()

@@ -22,6 +22,7 @@ from common.extensions import dependencies, host
 from common.extensions.context import IN_PANEL
 from common.failures import why
 from common.i18n import t
+from common.media.media_specs import media_family, media_label_map
 from common.online import sources as source_registry
 from common.security import accepted
 from manager.extensions import ext_action, ext_mark
@@ -29,6 +30,10 @@ from manager.kit import confirm, deeplink, folder_picker, offload, panel, verbs
 from manager.kit.api import ApiClient
 from manager.kit.on_page import on_page
 from manager.security import accept
+
+# The Extensions grid's saved views, and the one that lists what is not installed.
+LIST_SCOPE = "manager.extensions.columns"
+AVAILABLE_VIEW = "manager.view.extensions_available"
 
 STATE_WORDS = {host.FAILED: "manager.ext_page.failed",
                host.DISABLED: "manager.ext_page.stopped"}
@@ -56,31 +61,65 @@ async def read(extension: dict) -> dict[str, Any]:
         return {"error": why(exc)}
 
 
+async def switch(extension: dict, on: bool) -> bool:
+    """Turn `extension` on or off as its panel does: asking first where VPinFE does not stand
+    behind it, and getting what it lacks. False where it was declined or could not be done; a
+    failure is said on screen."""
+    if on and asks_before_on(extension):
+        return await trust_and_turn_on(extension, extension)
+    name = str(extension.get("name") or "")
+    try:
+        found = await offload.io(ApiClient().set_extension_enabled, name, on)
+    except Exception as exc:  # noqa: BLE001
+        ui.notify(t("said.on_failed" if on else "said.off_failed"), caption=why(exc),
+                  type="negative")
+        return False
+    if on and found.get("reason_key") == host.LACKS_DEPENDENCIES:
+        await get_dependencies(name)
+    return True
+
+
+def is_on(extension: dict) -> bool:
+    """What its switch shows. One with a single online source has one switch with that
+    source's, so it is off where either is."""
+    held = extension.get("sources") or []
+    if len(held) == 1 and not held[0].get("on", True):
+        return False
+    return bool(extension.get("enabled", True))
+
+
+@on_page
+async def _show_only_source(name: str) -> None:
+    """Take the single online source of `name` off the hidden list, where it is on it."""
+    client = ApiClient()
+    try:
+        own = [one for one in await offload.io(client.media_sources)
+               if one.get("contributor") == name]
+        if len(own) != 1 or own[0].get("enabled", True):
+            return
+        policy = await offload.io(client.library_policy)
+        kept = [one for one in policy.get("hidden_sources") or ()
+                if str(one).lower() != str(own[0]["id"]).lower()]
+        await offload.io(client.put_library_policy, {"hidden_sources": kept})
+    except Exception as exc:  # noqa: BLE001
+        ui.notify(t("said.on_failed"), caption=why(exc), type="negative")
+
+
 def enabled_row(extension: dict, refill: Callable[[], None]) -> tuple[Any, ...]:
-    """The switch, which shows what was chosen and not what is running. Turning on one that
-    VPinFE does not stand behind asks first."""
+    """The switch, which shows what was chosen and not what is running."""
     name = str(extension.get("name") or "")
 
     @on_page
     async def flip(event: Any) -> None:
-        if event.value and asks_before_on(extension):
-            await trust_and_turn_on(extension, extension)
-            refill()
-            return
-        try:
-            found = await offload.io(ApiClient().set_extension_enabled, name,
-                                     bool(event.value))
-        except Exception as exc:  # noqa: BLE001
-            ui.notify(t("said.on_failed" if event.value else "said.off_failed"),
-                      caption=why(exc), type="negative")
-            refill()
-            return
-        if event.value and found.get("reason_key") == host.LACKS_DEPENDENCIES:
-            await get_dependencies(name)
+        wanted = bool(event.value)
+        # Already enabled where only its source was hidden: nothing to switch or ask.
+        done = True if wanted and extension.get("enabled", True) \
+            else await switch(extension, wanted)
+        if done and wanted:
+            await _show_only_source(name)
         refill()
 
-    return (t("manager.ext_page.enabled"),
-            panel.switch(bool(extension.get("enabled", True)), flip))
+    return (t("manager.ext_page.enabled"), panel.switch(is_on(extension), flip))
 
 
 def settings_entries(extension: dict, settings: dict[str, Any],
@@ -138,19 +177,24 @@ def fillers(extension: dict) -> list[dict]:
     return [one for one in extension.get("sources") or [] if one.get("fills")]
 
 
+def unlisted_fillers(extension: dict) -> list[dict]:
+    """The sources whose fill is offered in Actions: a list kept in the panel offers it
+    with its own buttons."""
+    if any(one.get("area") == IN_PANEL for one in extension.get("lists") or []):
+        return []
+    return fillers(extension)
+
+
 def action_entries(extension: dict, refill: Callable[[], None],
                    state: dict[str, Any] | None = None) -> list[tuple[Any, ...]]:
     """What the extension can be asked to do, where its author has not said where, then
     what core offers for the sources it contributed."""
     offered = unplaced(extension)
-    found: list[tuple[Any, ...]] = []
-    if offered:
-        found.append((panel.FULL, lambda: action_lines(offered,
-                                                       str(extension.get("name") or ""),
-                                                       refill)))
-    if fillers(extension):
-        found.append((panel.FULL, lambda: fill_lines(fillers(extension), state or {})))
-    return found
+    fills = unlisted_fillers(extension)
+    if not offered and not fills:
+        return []
+    return [(panel.FULL, lambda: action_lines(offered, str(extension.get("name") or ""),
+                                              refill, fills, state))]
 
 
 async def _nothing_to_fill(source: dict) -> str:
@@ -173,31 +217,33 @@ async def _nothing_to_fill(source: dict) -> str:
     return ""
 
 
-def fill_lines(found: list[dict], state: dict[str, Any]) -> None:
-    """One line for each source that can fill: it gets everything missing that the source
-    has, as one job that can be undone. Named by its source where there are several."""
+def fill_label(source: dict, among: list[dict]) -> str:
+    """What filling from `source` is called: named by it where there are several."""
+    return t("manager.ext_page.fill_label") if len(among) == 1 else \
+        t("manager.ext_page.fill_label_for", name=str(source["name"]))
+
+
+@on_page
+async def fill(source: dict, state: dict[str, Any]) -> None:
+    """Get everything games are missing from `source`, or say why there is nothing to get."""
     from manager.library import media_fill
 
-    with ui.element("div").classes("manager-acts"):
-        for source in found:
-            @on_page
-            async def run(_event: Any = None, source: dict = source) -> None:
-                if said := await _nothing_to_fill(source):
-                    ui.notify(said, type="info")
-                    return
-                await media_fill.get(
-                    lambda: ApiClient().fill_from_source(str(source["id"])), state,
-                    lambda: None)
+    if said := await _nothing_to_fill(source):
+        ui.notify(said, type="info")
+        return
+    await media_fill.get(lambda: ApiClient().fill_from_source(str(source["id"])), state,
+                         lambda: None)
 
-            with ui.element("div").props("role=button tabindex=0").classes("manager-act") \
-                    .on("click", run).on("keydown.enter", run):
-                ui.icon(verbs.FETCH).classes("manager-act-icon")
-                with ui.element("div").classes("min-w-0"):
-                    ui.label(t("manager.ext_page.fill_label")
-                             if len(found) == 1 else
-                             t("manager.ext_page.fill_label_for", name=str(source["name"]))) \
-                        .classes("manager-act-name")
-                    ui.label(t("manager.ext_page.fill_does")).classes("manager-act-does")
+
+def _fill_line(source: dict, among: list[dict], state: dict[str, Any]) -> None:
+    async def run(_event: Any = None) -> None:
+        await fill(source, state)
+
+    with ui.element("div").props("role=button tabindex=0").classes("manager-act") \
+            .on("click", run).on("keydown.enter", run):
+        ui.icon(verbs.FETCH).classes("manager-act-icon")
+        with ui.element("div").classes("min-w-0"):
+            ui.label(fill_label(source, among)).classes("manager-act-name")
 
 
 def origin_chip(extension: dict) -> Callable[[], None] | None:
@@ -245,15 +291,29 @@ def picture(extension: dict) -> Callable[[], None] | None:
     return draw
 
 
+def media_served(extension: dict) -> str:
+    """The media kinds its sources hold, in the order VPinFE lists them, or "" for none."""
+    held = {kind for source in extension.get("sources") or () for kind in source.get("kinds") or ()}
+    labels = media_label_map()
+    if not held.intersection(labels):
+        return ""
+    # A rule sheet is a document: a source holding every picture, video and sound is every kind.
+    if held.issuperset(kind for kind in labels if media_family(kind) != "doc"):
+        return t("manager.ext_page.media_every")
+    return ", ".join(label for kind, label in labels.items() if kind in held)
+
+
 def reported_rows(extension: dict, help_line: str) -> list[tuple[Any, ...]]:
-    """What the author says it uses, one row for each thing it touches, with `help_line`
-    under them when there is something to say about how far that can be trusted. What
-    reaches outside VPinFE comes first."""
+    """What it is for and what the author says it uses, one row for each thing it touches,
+    with `help_line` under the second when there is something to say about how far that can
+    be trusted. Media comes first, then what reaches outside VPinFE."""
     entries = reach_entries([*(str(one) for one in extension.get("scopes") or []),
                              *(str(one) for one in extension.get("capabilities") or []),
                              *(f"{PLAY_PREFIX}{one}" for one in extension.get("play") or [])])
     if entries and help_line:
         entries.append(panel.note(help_line))
+    if media := media_served(extension):
+        entries.insert(0, (t("manager.ext_page.area_media"), panel.wrapped(media)))
     return entries
 
 
@@ -623,10 +683,15 @@ def _and(names: list[str]) -> str:
     return t("manager.ext_page.also_and", head=", ".join(names[:-1]), last=names[-1])
 
 
-def action_lines(offered: list[dict], name: str, refill: Callable[[], None]) -> None:
+def action_lines(offered: list[dict], name: str, refill: Callable[[], None],
+                 fills: list[dict] | None = None,
+                 state: dict[str, Any] | None = None) -> None:
     """One line for each action: its picture, its name, what it does. The whole line opens
     the dialog, and the panel is drawn again once it has run, since it may have changed
-    what is shown beside it."""
+    what is shown beside it.
+
+    A line for each of `fills` follows. Pressing it starts one undoable job that fetches
+    what games are missing from that source."""
     @on_page
     async def run_one(action: dict) -> None:
         if await ext_action.open_action(name, action):
@@ -647,6 +712,8 @@ def action_lines(offered: list[dict], name: str, refill: Callable[[], None]) -> 
                         ui.label(str(action["description"])).classes("manager-act-does")
                     if also := also_in(action):
                         ui.label(also).classes("manager-act-also")
+        for source in fills or []:
+            _fill_line(source, fills or [], state or {})
 
 
 # The rows of What It Can Do, outside VPinFE first, so what could matter most is read first.

@@ -451,6 +451,8 @@ class Record:
                        "help": self.said(one["help"], f"{under}.view.{one['key']}.help")[0]}
                       for one in declared["views"]],
             "verbs": [self._verb(under, one) for one in declared["verbs"]],
+            "empty": self.said("", f"{under}.empty")[0],
+            "order_help": self.said("", f"{under}.order")[0] if declared["orders"] else "",
             "add": [{"action": key, "label": self._action_label(key)}
                     for key in declared["add"]],
         }
@@ -504,8 +506,10 @@ class Record:
                 "share_help": self.said("", "account.share.help")[0]}
 
     def _sources(self) -> list[dict[str, Any]]:
-        """The online sources it contributed, and whether each fills what a game is missing."""
-        return [{"id": one.id, "name": one.name, "fills": sources.FILL in one.plays}
+        """The online sources it contributed, and whether each fills what a game is missing
+        and is switched on."""
+        return [{"id": one.id, "name": one.name, "fills": sources.FILL in one.plays,
+                 "on": sources.enabled(one), "kinds": sorted(one.kinds)}
                 for one in sources.all_sources() if one.extension == self.name]
 
     def as_dict(self) -> dict[str, Any]:
@@ -841,10 +845,24 @@ class Registry:
         }
         record.account = dict(context.ui.account_offered)
         record.has_settings = bool(context.ui.settings_declared)
-        if record.has_settings != bool(self._store.declared(record.name).get("settings")):
-            self._store.set_declared(record.name, {"settings": record.has_settings})
+        self._declare(record)
         record.became(LOADED)
         logger.info("Extension %s %s loaded", record.name, manifest.version)
+
+    def _declare(self, record: Record) -> None:
+        """Keep what is still asked about an extension while it is switched off."""
+        declared: dict[str, Any] = {"settings": record.has_settings}
+        if found := sources.describe(record.name):
+            declared["sources"] = found
+        if declared != (self._store.declared(record.name) or {"settings": False}):
+            self._store.set_declared(record.name, declared)
+
+    def switched_off_sources(self) -> list[sources.SwitchedOff]:
+        """The online sources of the extensions that are switched off, as each last declared
+        them."""
+        return [one for record in self.records() if not record.enabled
+                for held in self._store.declared(record.name).get("sources") or ()
+                if (one := sources.SwitchedOff.read(record.name, held)) is not None]
 
     def _check_titles(self, record: Record) -> None:
         """A list or a panel is not titled as a core entry, nor as another list or panel in

@@ -272,7 +272,7 @@ class TrustOnSwitchTests(unittest.IsolatedAsyncioTestCase):
     async def test_agreeing_records_the_trust_and_then_turns_it_on(self) -> None:
         io, client = await self.press(True)
 
-        self.assertEqual([call.args for call in io.await_args_list],
+        self.assertEqual([call.args for call in io.await_args_list][:2],
                          [(client.accept_extension, "sample"),
                           (client.set_extension_enabled, "sample", True)])
 

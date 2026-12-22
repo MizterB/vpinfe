@@ -13,7 +13,7 @@ from __future__ import annotations
 from fastapi import APIRouter, Query, Request, Response
 from starlette.responses import FileResponse
 
-from common import service_errors
+from common import extensions, service_errors
 from common.games import media_fill
 from common.i18n import t
 from common.media import folder_browse
@@ -37,9 +37,20 @@ def _trouble(source: sources.Source) -> tuple[str, str]:
         return sources.NEEDS_SETUP, said.get(sources.NEEDS_SETUP, "")
     if declared in (sources.NO_FOLDERS, sources.FOLDER_NOT_FOUND):
         return declared, t(f"said.source.{declared}", source=source.name)
+    if declared == sources.SOME_FOLDERS_MISSING:
+        return sources.FOLDER_NOT_FOUND, t(f"said.source.{declared}", source=source.name)
     if sources.UNREACHABLE in said or declared == sources.UNREACHABLE:
         return sources.UNREACHABLE, said.get(sources.UNREACHABLE, "")
     return sources.READY, ""
+
+
+def _switched_off(source: sources.SwitchedOff) -> dict:
+    extension, key = ("", "") if source.ships else (source.extension, source.key)
+    return {"id": source.id, "name": source.name, "url": source.url, "enabled": False,
+            "kinds": sorted(source.kinds), "extension": extension, "key": key,
+            "contributor": source.extension, "always_on": False, "versions": source.versions,
+            "catalog": source.hands_files, "status": sources.READY, "notice": "",
+            "folders": source.folders, "fillable_games": 0}
 
 
 def _entry(source: sources.Source, fillable: int = 0) -> dict:
@@ -56,13 +67,6 @@ def _entry(source: sources.Source, fillable: int = 0) -> dict:
             "folders": source.files is not None, "fillable_games": fillable}
 
 
-def _in_order() -> list[sources.Source]:
-    """The catalogs in the install's order, which is the order they are asked in, then the
-    sources that answer for themselves."""
-    return [*sources.catalogs(), *(one for one in sources.all_sources()
-                                   if not one.hands_files)]
-
-
 @router.get("", summary="The online sources this install knows",
             dependencies=[requires(scopes.VPS_READ)])
 def list_sources(fillable: bool = Query(False)) -> models.MediaSourceList:
@@ -70,11 +74,14 @@ def list_sources(fillable: bool = Query(False)) -> models.MediaSourceList:
     from come first, in the order they are asked.
 
     Disabled ones are listed rather than hidden, because "why is that catalog not
-    coming up" is answered by seeing it sitting there switched off.
+    coming up" is answered by seeing it sitting there switched off. That goes for one whose
+    extension is switched off.
     """
     counts = media_fill.fillable_games() if fillable else {}
+    found = sources.listed(extensions.switched_off_sources())
     return models.MediaSourceList.model_validate(
-        {"sources": [_entry(one, counts.get(one.id, 0)) for one in _in_order()]})
+        {"sources": [_switched_off(one) if isinstance(one, sources.SwitchedOff)
+                     else _entry(one, counts.get(one.id, 0)) for one in found]})
 
 
 @router.post("/{source_id}/fill", summary="Fill what one source has for games already here",

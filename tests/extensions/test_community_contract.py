@@ -357,9 +357,9 @@ class TheDeclaration(unittest.TestCase):
         (said,) = self.ui.declared_lists
         self.assertEqual(
             [{"key": "mark", "label": "Mark", "link": "", "action": "", "each": False,
-              "danger": True, "needs": "ok", "one": True},
+              "danger": True, "needs": "ok", "one": True, "undo": False},
              {"key": "open", "label": "", "link": "page", "action": "", "each": False,
-              "danger": False, "needs": "", "one": True}], said["verbs"])
+              "danger": False, "needs": "", "one": True, "undo": False}], said["verbs"])
         self.assertIs(self.ui.list_functions["tables"].verbs["mark"]["run"], _mark)
 
     def test_a_verb_core_cannot_read_is_refused_with_what_it_reads(self) -> None:
@@ -411,6 +411,18 @@ class TheDeclaration(unittest.TestCase):
         for what, verb in wrong.items():
             with self.subTest(what), self.assertRaises(ContractError):
                 self.ui.list("tables", _rows, columns=COLUMNS, verbs=[verb], area="community")
+        self.assertEqual([], self.ui.declared_lists)
+
+    def test_an_undo_needs_a_run_to_undo_and_an_order_needs_a_panel(self) -> None:
+        wrong: dict[str, Any] = {
+            "undo on a link": {"verbs": [{"key": "n", "link": "page", "undo": _mark}]},
+            "undo that is not a function": {"verbs": [{"key": "n", "run": _mark,
+                                                       "undo": "back"}]},
+            "order in the rail": {"order": _mark},
+        }
+        for what, given in wrong.items():
+            with self.subTest(what), self.assertRaises(ContractError):
+                self.ui.list("tables", _rows, columns=COLUMNS, area="community", **given)
         self.assertEqual([], self.ui.declared_lists)
 
     def test_add_is_a_dialog_name_or_several_and_nothing_else(self) -> None:

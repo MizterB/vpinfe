@@ -38,6 +38,7 @@ from manager.kit import (
     states,
     tag_chips,
     thumbnails,
+    undo,
     verbs,
     views,
     walks,
@@ -550,30 +551,39 @@ def verb_entries(declared: dict[str, Any], chosen: list[dict[str, Any]],
 @on_page
 async def run_verb(extension: dict[str, Any], declared: dict[str, Any], verb: dict[str, Any],
                    chosen: list[dict[str, Any]], again: Callable[[], Any]) -> None:
-    """Press one of the list's verbs on `chosen`, asking first where it is a danger. A verb
-    that names a dialog opens it over the rows."""
+    """Press one of the list's verbs on `chosen`. Only a danger with no `undo` asks first.
+    A verb that names a dialog opens it over the rows."""
     if verb.get("action"):
         if await open_over(extension, str(verb["action"]),
                            [str(row["id"]) for row in chosen], each=bool(verb.get("each"))):
             await again()
         return
     label = str(verb.get("label") or verb["key"])
-    if verb.get("danger"):
+    if verb.get("danger") and not verb.get("undo"):
         question = t(str(verb.get("confirm_key") or "") or "manager.community.verb.confirm",
                      label=label, count=len(chosen))
         if not await confirm.ask(question, confirm=label, icon=verbs.ACCEPT):
             return
+    route = (f"/ext/{extension.get('name')}{declared['base']}"
+             f"/verbs/{quote(str(verb['key']), safe='')}")
+    sent = {"ids": [str(row["id"]) for row in chosen]}
     try:
-        said = await offload.io(
-            ApiClient().ext_post,
-            f"/ext/{extension.get('name')}{declared['base']}"
-            f"/verbs/{quote(str(verb['key']), safe='')}",
-            {"ids": [str(row["id"]) for row in chosen]})
+        said = await offload.io(ApiClient().ext_post, route, sent)
     except Exception as exc:  # noqa: BLE001 - the reason belongs on screen
         ui.notify(t("said.action_failed"), caption=why(exc), type="negative")
         await again()
         return
-    await told(said, again)
+    if not verb.get("undo"):
+        await told(said, again)
+        return
+
+    async def back() -> None:
+        await offload.io(ApiClient().ext_post, f"{route}/undo", sent)
+        await again()
+
+    message = str(said.get("message") or "") if isinstance(said, dict) else ""
+    undo.offer(message or label, back)
+    await again()
 
 
 def read(extension: str, key: str, fetch: Callable[[], dict]) -> dict[str, Any]:

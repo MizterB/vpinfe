@@ -83,7 +83,7 @@ def register(ctx):
 ```json
 {
   "name": "Smallest",
-  "description": "The least an extension can be: one setting.",
+  "description": "The least an extension can be",
   "settings.greeting.label": "Greeting"
 }
 ```
@@ -159,7 +159,7 @@ def register(ctx):
 ```json
 {
   "name": "Secret Key",
-  "description": "Keeps a key out of sight, set from a setting or from a dialog.",
+  "description": "Keeps a key out of sight",
   "settings.key.label": "Key",
   "action.connect.label": "Enter the Key",
   "dialog.key": "Key",
@@ -227,7 +227,7 @@ def register(ctx):
 ```json
 {
   "name": "Hello Dialog",
-  "description": "The smallest dialog: one question and a line to say when it is done.",
+  "description": "One question, then a line saying done",
   "action.hello.label": "Say Hello",
   "dialog.who": "Who is it for?",
   "dialog.done": "Hello, {who}"
@@ -349,7 +349,7 @@ def register(ctx):
 ```json
 {
   "name": "Post Score",
-  "description": "Checks a key against Example Scores, then posts a score to it.",
+  "description": "Posts a score to Example Scores",
   "settings.site.label": "Site",
   "action.post.label": "Post a Score",
   "dialog.key.title": "Sign In",
@@ -446,7 +446,7 @@ def register(ctx):
 ```json
 {
   "name": "Slow Sync",
-  "description": "A job that takes ten seconds, reports how far it has got and can be stopped.",
+  "description": "A slow job that reports and can stop",
   "action.sync.label": "Start the Sync",
   "dialog.steps": "Steps",
   "dialog.start": "Start",
@@ -513,7 +513,7 @@ def register(ctx):
 ```json
 {
   "name": "Play Log",
-  "description": "Writes a line to the log each time a game ends.",
+  "description": "Logs each time a game ends",
   "log.played": {"one": "{game} was played for a minute", "other": "{game} was played for {count} minutes"}
 }
 ```
@@ -599,7 +599,7 @@ def register(ctx):
 ```json
 {
   "name": "Top Scores",
-  "description": "Lists the best scores on Example Scores.",
+  "description": "Lists the best scores on Example Scores",
   "settings.site.label": "Site",
   "settings.key.label": "Key",
   "error.refused": "The site did not accept the key",
@@ -707,7 +707,7 @@ def register(ctx):
 ```json
 {
   "name": "Add Score",
-  "description": "Lists the scores on Example Scores and adds one from a button above the list.",
+  "description": "Lists scores and adds one from a button",
   "settings.site.label": "Site",
   "settings.key.label": "Key",
   "error.refused": "The site did not accept the key",
@@ -834,7 +834,7 @@ def register(ctx):
 ```json
 {
   "name": "Score Rows",
-  "description": "Lists the scores on Example Scores and acts on the ones you pick.",
+  "description": "Acts on the scores you pick",
   "settings.site.label": "Site",
   "settings.key.label": "Key",
   "error.refused": "The site did not accept the key",
@@ -944,7 +944,7 @@ def register(ctx):
 ```json
 {
   "name": "Weekly Board",
-  "description": "Lists the weekly challenges, with a state, tags, a link and a picture for each.",
+  "description": "Lists the weekly challenges",
   "list.board.title": "Weekly Board",
   "list.board.column.name.header": "Challenge",
   "list.board.column.status.header": "Status",
@@ -1041,7 +1041,7 @@ def register(ctx):
 ```json
 {
   "name": "Game Board",
-  "description": "Lists the games people voted for, each drawn as the Games list draws it.",
+  "description": "Lists the games people voted for",
   "list.picks.title": "Game Picks",
   "list.picks.column.vps_id.header": "Game",
   "list.picks.column.votes.header": "Votes"
@@ -1165,7 +1165,7 @@ def register(ctx):
 ```json
 {
   "name": "Challenge Pane",
-  "description": "Opens a pane beside the weekly challenges, with facts and fields you can change.",
+  "description": "A pane beside each weekly challenge",
   "list.board.title": "Challenge Pane",
   "list.board.column.name.header": "Challenge",
   "pane.under": "Week {week}",
@@ -1269,7 +1269,7 @@ def register(ctx):
 ```json
 {
   "name": "Player Handle",
-  "description": "Keeps a handle and a key for each player.",
+  "description": "Keeps a handle and key for each player",
   "account.handle": "Handle",
   "account.key": "Key"
 }
@@ -1346,7 +1346,7 @@ def register(ctx):
 ```json
 {
   "name": "Game Notes",
-  "description": "Keeps a note for each game and shows a table's version on its panel.",
+  "description": "Keeps a note for each game",
   "group.game.title": "Game Notes",
   "group.table.title": "This Table",
   "group.about": "Game",
@@ -1441,7 +1441,7 @@ def register(ctx):
 ```json
 {
   "name": "Game Verbs",
-  "description": "Adds Flag and Unflag to the Games menu and Show Version to the Tables menu.",
+  "description": "Adds to the Games and Tables menus",
   "verb.game.flag.label": "Flag",
   "verb.game.flag.tip": "Keep these games in the extension's list of flagged games",
   "verb.game.unflag.label": "Unflag",
@@ -1548,7 +1548,7 @@ def register(ctx):
 ```json
 {
   "name": "Machine Page",
-  "description": "A panel for the machine itself: a fact, a choice and an action.",
+  "description": "A panel for the machine itself",
   "panel.title": "Machine",
   "section.state.title": "State",
   "section.state.checked": "Last Checked",
@@ -1613,7 +1613,7 @@ def register(ctx):
 ```json
 {
   "name": "Tool Link",
-  "description": "Links to a hardware tool's own web page, and to its manual.",
+  "description": "Links to a hardware tool and its manual",
   "settings.port.label": "Port",
   "settings.port.help": "The port the tool's page answers on",
   "link.console.label": "Tool Console",
@@ -1701,7 +1701,7 @@ def register(ctx):
 ```json
 {
   "name": "Review Queue",
-  "description": "Asks on Overview for the scores flagged on Example Scores, and lists them.",
+  "description": "Asks you to look at flagged scores",
   "settings.site.label": "Site",
   "settings.key.label": "Key",
   "error.refused": "The site did not accept the key",
@@ -1759,7 +1759,7 @@ def register(ctx):
 ```json
 {
   "name": "VPinOS Only",
-  "description": "Settings for something only a VPinOS cabinet has.",
+  "description": "Settings only a VPinOS cabinet has",
   "settings.boot.label": "Start In",
   "settings.boot.help": "What the cabinet comes up in after it is switched on"
 }
@@ -1880,7 +1880,7 @@ def register(ctx):
 ```json
 {
   "name": "OS Update",
-  "description": "Installs the operating system's updates on a VPinOS cabinet, after asking.",
+  "description": "Installs updates on a VPinOS cabinet",
   "action.updates.label": "System Updates",
   "action.restart.label": "Restart",
   "dialog.waiting": "Updates Waiting",
@@ -1975,7 +1975,7 @@ def register(ctx):
 ```json
 {
   "name": "Weekend Picks",
-  "description": "Adds the games chosen in the Games grid to a collection, and takes them out again.",
+  "description": "Adds chosen games to a collection",
   "settings.collection.label": "Collection",
   "settings.collection.help": "The collection the picks go in, made the first time a game is picked",
   "verb.game.pick.label": "Add to Picks",
@@ -2057,7 +2057,7 @@ def register(ctx):
 ```json
 {
   "name": "Plugged In",
-  "description": "Lists the USB devices, serial ports and displays attached to this device, and whether VPinFE may open each.",
+  "description": "Lists what is plugged into this device",
   "list.devices.title": "Plugged In",
   "list.devices.column.name.header": "Device",
   "list.devices.column.kind.header": "Kind",
@@ -2148,7 +2148,7 @@ def register(ctx):
 ```json
 {
   "name": "Next Player Note",
-  "description": "A note for whoever plays next, which a Remote can read and change.",
+  "description": "A note for whoever plays next",
   "panel.title": "Next Player Note",
   "section.note.title": "Note",
   "section.note.field": "Note",
@@ -2241,7 +2241,7 @@ def register(ctx):
 ```json
 {
   "name": "Import Folder",
-  "description": "Imports a folder of downloaded files into the library as a new game.",
+  "description": "Imports a folder as a new game",
   "settings.folder.label": "Folder",
   "settings.folder.help": "The folder whose files are imported",
   "action.import_folder.label": "Import the Folder",

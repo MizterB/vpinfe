@@ -130,11 +130,16 @@ def served(ctx: Any) -> None:
                  {"id": "b", "name": "b", "can": False},
                  {"name": "no id"}],
         columns=[{"field": "name"}], title="Verbed",
-        verbs=[{"key": "mark", "run": mark},
+        verbs=[{"key": "mark", "run": mark,
+                "undo": lambda ids: STATE["pressed"].append(("unmark", ids))},
                {"key": "open", "link": "page"},
                {"key": "remove", "run": remove, "danger": True, "needs": "can", "one": True},
                {"key": "tidy", "run": tidy, "needs": "can"},
                {"key": "break", "run": break_it, "label": "Break it"}], area="community")
+
+    ctx.ui.list("arranged", lambda: [{"id": "a"}, {"id": "b"}], columns=[{"field": "id"}],
+                title="Arranged", area="panel",
+                order=lambda ids: STATE["pressed"].append(("order", ids)))
 
     def detail(row_id: str) -> Any:
         STATE["pane_asked"].append(row_id)
@@ -931,6 +936,20 @@ class Verbs(ServedCase):
     def test_a_row_the_list_no_longer_has_is_a_404(self) -> None:
         self.refused(self.press("mark", "gone"), 404,
                      t("error.extensions.no_row", display=self.display(), id="gone"))
+
+    def test_an_undo_is_handed_the_ids_whether_or_not_the_rows_are_still_there(self) -> None:
+        self.ok(self.post("/lists/verbed/verbs/mark/undo", {"ids": ["gone"]}))
+
+        self.assertEqual(STATE["pressed"], [("unmark", ["gone"])])
+        self.refused(self.post("/lists/verbed/verbs/tidy/undo", {"ids": ["1"]}), 404)
+
+    def test_an_order_is_every_row_the_list_holds_and_nothing_else(self) -> None:
+        self.ok(self.post("/lists/arranged/order", {"ids": ["b", "a"]}))
+        for wrong in (["b"], ["b", "a", "a"], ["b", "c"]):
+            self.refused(self.post("/lists/arranged/order", {"ids": wrong}), 400)
+        self.refused(self.post("/lists/things/order", {"ids": []}), 404)
+
+        self.assertEqual(STATE["pressed"], [("order", ["b", "a"])])
 
     def test_an_unknown_verb_is_a_404(self) -> None:
         self.refused(self.press("nothing", "1"), 404,

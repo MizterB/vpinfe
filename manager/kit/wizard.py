@@ -758,8 +758,8 @@ async def open_dialog(*, label: str, calls: Calls, under: str, mark: bool = Fals
                       aside: str = "", close_when_done: bool = False,
                       hand_off: Callable[[str], None] | None = None,
                       values: dict[str, Any] | None = None, until: str = "",
-                      place: str = "", walking: bool = False,
-                      roomy: bool = False) -> bool | str | None:
+                      place: str = "", walking: bool = False, roomy: bool = False,
+                      done: Callable[[str], None] | None = None) -> bool | str | None:
     """Run one flow in the dialog host: ask what it asks, in as many steps as it asks
     it, then do it.
 
@@ -782,7 +782,9 @@ async def open_dialog(*, label: str, calls: Calls, under: str, mark: bool = Fals
     `values` are answers the flow starts with, and `until` a step it is walked to, on
     them, before the dialog is drawn. The browser's Back presses the dialog's own Back, and
     closes the dialog only on a step that has none. `roomy` gives the card the larger size,
-    for a flow whose steps draw a picture beside a list.
+    for a flow whose steps draw a picture beside a list. A step that says `live` is checked
+    as it is answered and closes on its run; `done` is given that run's message in place of
+    the plain notice.
 
     True when the flow was run and the dialog closed after it, False when it was cancelled
     before that. In a walk over rows (`walking`, `place` saying where in it) there is no
@@ -818,9 +820,42 @@ async def open_dialog(*, label: str, calls: Calls, under: str, mark: bool = Fals
         more = more_below.attach(scroll)
         wait = ui.element("div").classes("w-full manager-wizard-wait")
         buttons = frame.footer()
+        look_now: Callable[[], Awaitable[None]] | None = None
+
+        def watch(step_key: str, forward: list[Any]) -> Callable[[], Awaitable[None]]:
+            """Ask the flow about the answer as it is typed, drawing what it says under the
+            fields and holding the forward button until it is ready."""
+            said = ui.column().classes("w-full gap-0")
+            seen: dict[str, Any] = {"values": None}
+
+            @on_page
+            async def look() -> None:
+                _sync(walk.values, held)
+                asked = dict(walk.values)
+                if asked == seen["values"]:
+                    return
+                try:
+                    answer = await calls.check(asked, step_key)
+                except Exception as exc:  # noqa: BLE001 - the reason belongs under the field
+                    answer = {"ready": False, "reason": why(exc)}
+                if said.is_deleted:
+                    return
+                seen["values"] = asked
+                ready = bool(answer.get("ready", True))
+                walk.step = {**walk.step, "ready": ready}
+                said.clear()
+                with said:
+                    _lines(list(answer.get("notes") or []), "")
+                    if not ready and answer.get("reason"):
+                        ui.label(str(answer["reason"])).classes("manager-help")
+                if forward:
+                    forward[0].set_enabled(ready)
+
+            ui.timer(0.3, look)
+            return look
 
         def draw(found: dict) -> None:
-            nonlocal held, opened, current_key
+            nonlocal held, opened, current_key, look_now
             fresh = current_key != str(found.get("step") or "")
             current_key = str(found.get("step") or "")
             heading.text = str(found.get("title") or label)
@@ -840,6 +875,8 @@ async def open_dialog(*, label: str, calls: Calls, under: str, mark: bool = Fals
             # the effect of a choice as it is made.
             changed: Callable[[dict[str, Any]], None] | None = found.get("changed")
             forward: list[Any] = []
+            live = bool(found.get("live"))
+            look_now = None
 
             def foot() -> None:
                 buttons.clear()
@@ -861,6 +898,8 @@ async def open_dialog(*, label: str, calls: Calls, under: str, mark: bool = Fals
                         go = frame.answer(str(found["confirm"]), _start, icon=verbs.DONE)
                     else:
                         go = frame.answer(t("word.next"), _next, icon=verbs.NEXT)
+                    if live:
+                        forward.append(go)
                     if not found.get("ready", True):
                         go.disable()
                     elif gate:
@@ -907,7 +946,9 @@ async def open_dialog(*, label: str, calls: Calls, under: str, mark: bool = Fals
                        t("manager.ext_action.worth_knowing") if summary else "")
                 if found.get("after"):
                     found["after"](walk.values)
-                if not found.get("ready", True):
+                if live:
+                    look_now = watch(current_key, forward)
+                elif not found.get("ready", True):
                     ui.label(str(found.get("reason") or "")).classes("manager-help")
             foot()
             # held keeps insertion order, so its first entry is the step's first field.
@@ -964,7 +1005,13 @@ async def open_dialog(*, label: str, calls: Calls, under: str, mark: bool = Fals
                 return
             draw(found)
 
+        @on_page
         async def _start() -> None:
+            if look_now is not None:
+                # The answer can have changed since it was last asked about.
+                await look_now()
+                if not walk.step.get("ready", True):
+                    return
             # Escape cannot leave a run: the report it ends on is drawn in this dialog.
             dialog.props("persistent")
             # Nor can the browser's Back press Back: it falls to Escape, which this refuses.
@@ -997,9 +1044,13 @@ async def open_dialog(*, label: str, calls: Calls, under: str, mark: bool = Fals
                 ui.notify(str(started.get("reason") or t("manager.ext_action.not_run")),
                           type="negative")
                 return
-            if close_when_done and not job_id:
-                if walking and started.get("message"):
-                    ui.notify(str(started["message"]))
+            live = bool(walk.step.get("live"))
+            if (close_when_done or live) and not job_id:
+                message = str(started.get("message") or "")
+                if done is not None:
+                    done(message)
+                elif (walking or live) and message:
+                    ui.notify(message)
                 dialog.submit(True)
                 return
             if job_id and hand_off is not None:

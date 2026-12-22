@@ -152,7 +152,10 @@ UNREACHABLE = "unreachable"
 # A folder source with nothing to read yet, and one whose every folder cannot be read now.
 NO_FOLDERS = "no_folders"
 FOLDER_NOT_FOUND = "folder_not_found"
-STATES = frozenset({READY, NEEDS_SETUP, UNREACHABLE, NO_FOLDERS, FOLDER_NOT_FOUND})
+# Only a list of sources says this one; anything asking the source is told it is ready.
+SOME_FOLDERS_MISSING = "some_folders_missing"
+STATES = frozenset({READY, NEEDS_SETUP, UNREACHABLE, NO_FOLDERS, FOLDER_NOT_FOUND,
+                    SOME_FOLDERS_MISSING})
 # The states in which a source offers nothing and holds nobody else back.
 PASSED_OVER = frozenset({NEEDS_SETUP, NO_FOLDERS, FOLDER_NOT_FOUND})
 
@@ -268,7 +271,8 @@ class Source:
     def status(self) -> str:
         """Whether asking it can get an answer now."""
         if self.state is not None:
-            return self.state()
+            found = self.state()
+            return READY if found == SOME_FOLDERS_MISSING else found
         return READY if self.reachable() else UNREACHABLE
 
 
@@ -544,6 +548,58 @@ def unregister(source_id: str) -> None:
     _drop_answers(source_id=source_id)
 
 
+@dataclass(frozen=True)
+class SwitchedOff:
+    """A source of an extension that is switched off, as last declared. It can be listed and
+    not asked."""
+
+    id: str
+    name: str
+    extension: str
+    key: str = ""
+    url: str = ""
+    kinds: tuple[str, ...] = ()
+    ships: bool = False
+    versions: bool = False
+    hands_files: bool = False
+    folders: bool = False
+    built_in = False
+
+    @classmethod
+    def read(cls, extension: str, held: object) -> SwitchedOff | None:
+        """`held` as `describe` wrote it, None where it is not that."""
+        if not isinstance(held, dict) or not held.get("id") or not held.get("name"):
+            return None
+        return cls(id=str(held["id"]), name=str(held["name"]), extension=extension,
+                   key=str(held.get("key") or ""), url=str(held.get("url") or ""),
+                   kinds=tuple(str(one) for one in held.get("kinds") or ()),
+                   ships=bool(held.get("ships")), versions=bool(held.get("versions")),
+                   hands_files=bool(held.get("catalog")), folders=bool(held.get("folders")))
+
+
+def describe(extension: str) -> list[dict[str, Any]]:
+    """What a list needs of each source `extension` contributed, to keep for while it is
+    switched off."""
+    return [{"id": one.id, "name": one.name, "key": one.key, "url": one.url,
+             "kinds": sorted(one.kinds), "ships": one.ships, "versions": one.versions,
+             "catalog": one.hands_files, "folders": one.files is not None}
+            for one in all_sources() if one.extension == extension]
+
+
+def listed(off: Iterable[SwitchedOff] = ()) -> list[Source | SwitchedOff]:
+    """Every source as a list shows them: the catalogs in the install's order, then the rest.
+    One that is switched off keeps the place it had."""
+    found: list[Source | SwitchedOff] = _by_extension([*all_sources(), *off])
+    return [*_ranked([one for one in found if one.hands_files]),
+            *(one for one in found if not one.hands_files)]
+
+
+def _by_extension(found: list[Any]) -> list[Any]:
+    """`found` in the order a source the install has not placed takes. By extension, not by
+    load order, so one that is switched off has a place too."""
+    return sorted(found, key=lambda one: (not one.built_in, not one.ships, one.extension))
+
+
 def forget(extension: str) -> None:
     """Drop every source an extension contributed."""
     with _lock:
@@ -646,7 +702,7 @@ def welcome(extension: str, waiting: frozenset[str]) -> list[str]:
 
 # What hands files over directly: the catalogs core fetches from.
 
-def _ranked(found: list[Source]) -> list[Source]:
+def _ranked(found: list[Any]) -> list[Any]:
     """`found` in the order the install set in `source_order`. A source it does not name
     follows those it does, in the order it was declared; an id that names no source is
     ignored."""
@@ -661,7 +717,7 @@ def _ranked(found: list[Source]) -> list[Source]:
 def catalogs(enabled_ids: tuple[str, ...] | None = None) -> list[Source]:
     """The sources core fetches from, in the install's `source_order`. None means all of
     them."""
-    found = _ranked([one for one in all_sources() if one.hands_files])
+    found = _ranked(_by_extension([one for one in all_sources() if one.hands_files]))
     if enabled_ids is None:
         return found
     wanted = {name.strip().lower() for name in enabled_ids if name.strip()}

@@ -270,7 +270,7 @@ class ExtensionApps:
 
 
 COLUMN_KINDS = frozenset({"text", "number", "date", "state", "chips", "link", "picture",
-                          "game", "table"})
+                          "path", "game", "table"})
 # The kinds that draw something other than the value's own text. `game` and `table` are
 # not among them: the identifier column may be one, and it is the name core draws.
 CELL_KINDS = frozenset({"state", "chips", "link", "picture"})
@@ -296,7 +296,7 @@ def id_keys_of(kind: str) -> tuple[str, ...]:
 
 
 VERB_KEYS = frozenset({"key", "run", "link", "action", "each", "danger", "needs", "one",
-                       "label"})
+                       "label", "undo"})
 
 # The Material icons an entry in the rail can wear; the extension icon where it names none.
 RAIL_ICONS = frozenset({
@@ -330,6 +330,7 @@ class ListFunctions:
     detail: Callable[[str], Any] | None = None
     save: Callable[[str, dict], Any] | None = None
     tier: str = reach.LIBRARY
+    order: Callable[[list[str]], Any] | None = None
 
 
 @dataclass
@@ -843,7 +844,8 @@ class ExtensionUI:
              tag: str = "", verbs: Sequence[dict] = (), add: str | Sequence[str] = (),
              detail: Callable[[str], Any] | None = None,
              save: Callable[[str, dict], Any] | None = None,
-             tier: str = reach.LIBRARY) -> None:
+             tier: str = reach.LIBRARY,
+             order: Callable[[list[str]], Any] | None = None) -> None:
         """A list this extension holds, shown in the rail under `area`, which it must name,
         drawn with `icon`, one of `RAIL_ICONS`. With `area="panel"` it has no entry of its
         own and is drawn in this extension's own panel, as a section named `title`.
@@ -854,7 +856,7 @@ class ExtensionUI:
         function runs when pressed and answers what to say, an address is opened.
 
         A column is `{"field", "header", "kind"}` with `kind` one of `text`, `number`,
-        `date`, `state`, `chips`, `link`, `picture`, `game` or `table`. One column is the
+        `date`, `state`, `chips`, `link`, `picture`, `path`, `game` or `table`. One column is the
         row's name, the identifier: the one that says `identifier: True`, else the first
         that is not a `state`, `chips`, `link` or `picture`, wherever columns are put. It
         alone may name `under`, row fields drawn on the line beneath its value. A `state`
@@ -874,13 +876,19 @@ class ExtensionUI:
 
         `verbs` are what can be done to the rows, in the row's menu and the selection's.
         A verb is `{"key", "run", "link" or "action", "label", "each", "danger", "needs",
-        "one"}`: `run(rows)` is called with the rows chosen and answers a `message` or
+        "one", "undo"}`: `run(rows)` is called with the rows chosen and answers a `message` or
         `{"message", "url"}`, `link` names a row field holding a web address to open,
         `action` names an action declared with `action()` and opens its dialog over the
         rows chosen, one dialog for them all or, with `each`, one for each row with Skip
         and Stop. `danger` asks first, `needs` names a boolean row field that must be true
         for the verb to act on a row, and `one` refuses several rows at once. A row needs
-        an `id`, a string unique in the list, to be ticked or to have a menu.
+        an `id`, a string unique in the list, to be ticked or to have a menu. `undo(ids)`
+        puts back what `run` just took for those ids: the verb then acts at once, `danger`
+        or not, and the Manager offers Undo. It gets ids, not rows, since the rows may be
+        gone, and it runs at the tier `run` does.
+
+        `order(ids)` is called with every row's id in the order the person has put them.
+        Only a list with `area="panel"` takes it.
 
         `add` names the action, or the actions, that put something into this list: a
         button in the list's bar that opens that dialog and reads the list again after a
@@ -956,6 +964,9 @@ class ExtensionUI:
             if not relation:
                 raise ContractError(f"{self._name} ranks by a view of a list that relates "
                                     "to nothing in the library")
+        if order is not None and (where != IN_PANEL or not callable(order)):
+            raise ContractError(f"{self._name} gives the list {wanted!r} an order that is "
+                                'not a function, or one without area="panel"')
         offered = self._verbs(wanted, verbs)
         adding = [add] if isinstance(add, str) else [*add] if isinstance(add, Sequence) else [None]
         adding = [one.strip() if isinstance(one, str) else one for one in adding]
@@ -966,7 +977,7 @@ class ExtensionUI:
         held = self._tier(tier, f"the list {wanted!r}", f"list:{wanted}")
         self.list_functions[wanted] = ListFunctions(rows=rows, status=status, acts=acts,
                                                     verbs=offered, detail=detail, save=save,
-                                                    tier=held)
+                                                    tier=held, order=order)
         self.declared_lists.append({
             "key": wanted, "area": where, "title": str(title or "").strip(), "tier": held,
             "icon": rail_icon, "base": f"/lists/{wanted}",
@@ -996,8 +1007,10 @@ class ExtensionUI:
             "detail": f"/lists/{wanted}/detail" if detail is not None else "",
             "verbs": [{"key": verb, "label": one["label"], "link": one["link"],
                        "action": one["action"], "each": one["each"],
-                       "danger": one["danger"], "needs": one["needs"], "one": one["one"]}
+                       "danger": one["danger"], "needs": one["needs"], "one": one["one"],
+                       "undo": one["undo"] is not None}
                       for verb, one in offered.items()],
+            "orders": order is not None,
             "add": adding,
         })
 
@@ -1106,6 +1119,10 @@ class ExtensionUI:
             if action and raw.get("danger"):
                 raise ContractError(f"{where} the verb {key!r} danger with an action, "
                                     "whose dialog asks for itself")
+            undo = raw.get("undo")
+            if undo is not None and (run is None or not callable(undo)):
+                raise ContractError(f"{where} the verb {key!r} an undo that is not a "
+                                    "function, or one without a run to undo")
             if raw.get("each") and not action:
                 raise ContractError(f"{where} the verb {key!r} each without an action "
                                     "to walk the rows with")
@@ -1114,7 +1131,8 @@ class ExtensionUI:
                           "danger": bool(raw.get("danger")),
                           "needs": str(raw.get("needs") or "").strip(),
                           "one": bool(raw.get("one")) or bool(link),
-                          "label": str(raw.get("label") or "").strip()}
+                          "label": str(raw.get("label") or "").strip(),
+                          "undo": undo}
         return found
 
 
@@ -1390,7 +1408,8 @@ class ExtensionSources:
         moves or changes the original.  An offer with `name_match` true is listed for a person
         to pick and never filled in on its own.  `by_name` asks it about a game with no VPS
         entry, by the game's name in `who`; `newer` false says it never flags a newer file.
-        `state()` may also answer `no_folders` and `folder_not_found`.
+        `state()` may also answer `no_folders`, `folder_not_found` and
+        `some_folders_missing`, with which the source is still asked.
 
         Needs `games:read` in the manifest, and Library in its `tiers`.  A source named for
         the extension itself takes core's kept id of that name only when the extension

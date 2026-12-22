@@ -36,7 +36,7 @@ ALL_TYPES: frozenset[str] = DIALOG_TYPES | SETTINGS_TYPES
 # itself; none of the rest is an extension's to send.
 STEP_KEYS: frozenset[str] = frozenset({
     "step", "title", "help", "fields", "confirm", "steps", "welcome", "ready", "reason",
-    "summary", "notes", "errors", "acts",
+    "summary", "notes", "errors", "acts", "live",
 })
 
 

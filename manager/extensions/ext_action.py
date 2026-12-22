@@ -11,7 +11,7 @@ runs somewhere else.
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from typing import Any
 
 from manager.kit import offload, wizard
@@ -75,7 +75,8 @@ def calls(extension: str, action: dict, rows: Sequence[str] = (),
 async def open_action(extension: str, action: dict, *,
                       values: dict[str, Any] | None = None, until: str = "",
                       rows: Sequence[str] = (), who: Mapping[str, str] | None = None,
-                      place: str = "", walking: bool = False) -> Any:
+                      place: str = "", walking: bool = False,
+                      done: Callable[[str], None] | None = None) -> Any:
     """Run one action: ask what it asks, in as many steps as it asks it, then do it.
 
     True once it ran and the dialog was closed, so a page that shows what the action
@@ -89,4 +90,4 @@ async def open_action(extension: str, action: dict, *,
         calls=calls(extension, action, rows, who),
         under=f"ext.{extension}.action.{action.get('key')}",
         values={**(values or {}), **({"rows": list(rows)} if rows else {})},
-        until=until, place=place, walking=walking, close_when_done=walking)
+        until=until, place=place, walking=walking, close_when_done=walking, done=done)

@@ -17,6 +17,8 @@ and says why.
 | `GET /lists/{key}/about` | `{"status": ..., "acts": [{key, label[, url][, action]}]}` |
 | `POST /lists/{key}/about/acts/{act}` | `{"message"?, "url"?}` |
 | `POST /lists/{key}/verbs/{verb}` | Body `{"ids": [...]}`.  `{"message"?, "url"?}` |
+| `POST /lists/{key}/verbs/{verb}/undo` | Body `{"ids": [...]}`, the ids the verb was just run for.  `{"message"?, "url"?}`.  A `404` for a verb with no `undo` |
+| `POST /lists/{key}/order` | Body `{"ids": [...]}`, every row's id in the new order.  A `400` when they are not the rows the list holds, a `404` for a list with no `order` |
 | `GET /sections/{key}` | A section of the extension's own panel as the extension read it: `{key, section: {facts, fields, rows}}`.  A secret field has `set` instead of `value` |
 | `PUT /sections/{key}` | Body `{"values": {...}}`.  Saves, answers as `GET` does.  A refusal is a `400` with the field, and a `404` for a section with no `save` |
 | `GET /groups/game/{game_id}` | `{"title", "section", "acts": [{key, label[, url]}]}`: the group's section, or `null` for a game marked Private or a group with nothing in it, and no acts then |

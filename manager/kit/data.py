@@ -2639,6 +2639,12 @@ class Library:
         """
         return self._prefs.get(scope) or {}
 
+    def preferences_now(self, scope: str) -> dict[str, Any]:
+        """A stored preference read afresh, raising where it can't be. Off the event loop."""
+        value = self._client.preferences(scope) or {}
+        self._prefs[scope] = value
+        return value
+
     def warm(self, *scopes: str) -> None:
         """Read these preferences. Off the event loop, once per session."""
         together(*(partial(self._warm_one, scope) for scope in scopes

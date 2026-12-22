@@ -21,7 +21,7 @@ CATALOG = served()
 _NAMED_AS_THE_PROGRAM = frozenset({
     f"config.tools.{name}_path.label"
     for name in ("grim", "nvidia_smi", "nvtop", "wf_recorder", "wtype", "ydotool")
-} | {"ext.vpxmedia.settings.profile.label"})
+})
 
 # The frontend's windows are a part, not a title: the verb is capitalized and the part is not.
 _FRONTEND_WINDOWS = frozenset(f"action.frontend.{name}" for name in ("start", "stop", "restart"))

@@ -16,14 +16,17 @@ from common.extensions import host
 from common.extensions.context import IN_PANEL
 from common.failures import why
 from common.i18n import t
-from manager.extensions import ext_cells, ext_lists, ext_page, ext_row
-from manager.kit import deeplink, offload, panel, verbs
+from manager.extensions import ext_action, ext_cells, ext_lists, ext_page, ext_row
+from manager.kit import arrange, deeplink, offload, panel, undo, verbs
 from manager.kit.api import ApiClient
+from manager.kit.on_page import on_page
 
 # Not a section of any other rail, and not a row's `ext:` either.
 SECTION_PREFIX = deeplink.SECTION_PREFIX
 SUBJECT = "extension"
 LIST_PREFIX = SECTION_PREFIX + "list_"
+MOVED = "hub_ext_list_moved"
+_MOVE = "ext_list_move"
 
 
 def sections(context: dict[str, Any]) -> tuple[Any, ...]:
@@ -96,15 +99,15 @@ async def _draw(one: dict[str, Any], context: dict[str, Any]) -> None:
 
 
 async def _draw_list(declared: dict[str, Any], context: dict[str, Any]) -> None:
-    """A list kept in the panel: what puts something in it, then a line for each row with
-    its state and the verbs of that row."""
+    """A list kept in the panel: a line for each row with its state and what can be done to
+    it, then what puts something in the list and what is done to all of it."""
     record = context["extension"]["record"] or {}
     name = str(record.get("name") or "")
     redraw = context["rebuild"]
-    refill = context["refill"]
     now = await offload.io(ext_lists.as_it_stands, record)
+    route = f"/ext/{name}{declared['base']}"
     try:
-        found = await offload.io(ApiClient().ext_get, f"/ext/{name}{declared['base']}")
+        found = await offload.io(ApiClient().ext_get, route)
         said = await offload.io(ext_lists.standing, name, str(declared.get("about") or ""))
     except Exception as exc:  # noqa: BLE001 - the section says why, never 500s
         with ui.column().classes("gap-0 manager-form w-full"):
@@ -112,69 +115,159 @@ async def _draw_list(declared: dict[str, Any], context: dict[str, Any]) -> None:
                                         hint=why(exc))])
         return
     rows = [one for one in found.get("rows") or [] if isinstance(one, dict)]
-    first = ext_lists.identifier_of(declared)
-    under = [str(one) for one in first.get("under") or []]
-    others = [one for one in declared.get("columns") or [] if one is not first]
-    adding = [one for one in now.get("actions") or []
-              if one.get("key") in {str(each["action"]) for each in declared.get("add") or []}]
+    ids = [str(row["id"]) for row in rows if row.get("id")]
+    ordered = bool(declared.get("orders")) and len(rows) > 1 and len(ids) == len(rows)
 
     async def again() -> None:
         await redraw()
 
-    async def act(one: dict[str, Any]) -> None:
-        await ext_lists.run_act(now, str(declared.get("about") or ""), one, again)
+    @on_page
+    async def moved(source: int, target: int) -> None:
+        if not (ordered and 0 <= source < len(ids) and 0 <= target < len(ids)):
+            return
+        wanted = list(ids)
+        wanted.insert(target, wanted.pop(source))
+        try:
+            await offload.io(ApiClient().ext_post, f"{route}/order", {"ids": wanted})
+        except Exception as exc:  # noqa: BLE001 - the reason belongs on screen
+            ui.notify(t("said.action_failed"), caption=why(exc), type="negative")
+        await again()
+
+    context["state"][_MOVE] = moved
 
     async def verb(row: dict[str, Any], each: dict[str, Any]) -> None:
         await ext_lists.run_verb(now, declared, each, [row], again)
 
+    def menu_of(at: int, row: dict[str, Any]) -> list[panel.Verb]:
+        out: list[panel.Verb] = []
+        if ordered and at > 0:
+            out.append(panel.Verb(t("manager.theme_sources.move_up"),
+                                  partial(moved, at, at - 1)))
+        if ordered and at < len(rows) - 1:
+            out.append(panel.Verb(t("manager.theme_sources.move_down"),
+                                  partial(moved, at, at + 1)))
+        if row.get("id"):
+            out += ext_lists.verb_entries(declared, [row], partial(_verb_of, verb, row))
+        return out
+
+    def listed() -> None:
+        with ui.column().classes("gap-0 w-full").props(f'data-arrange="{MOVED}"'):
+            for at, row in enumerate(rows):
+                _list_row(declared, row, menu_of(at, row), ordered)
+
+    entries: list[tuple[Any, ...]] = []
+    if ordered and declared.get("order_help"):
+        entries.append(panel.intro(str(declared["order_help"])))
+    if rows:
+        entries.append((panel.FULL, listed))
+    elif declared.get("empty"):
+        entries.append(panel.intro(str(declared["empty"])))
+    entries.append((panel.FULL,
+                    partial(_list_buttons, declared, now, said, rows, context, again)))
     with ui.column().classes("gap-0 manager-form w-full"):
-        if adding:
-            ext_page.action_lines(adding, name, refill)
-        for one in said.get("acts") or []:
-            if isinstance(one, dict) and one.get("key") and "url" not in one:
-                _act_line(one, act)
-        entries: list[tuple[Any, ...]] = []
-        for row in rows:
-            line = " ".join(str(row[each]) for each in under if row.get(each) not in (None, ""))
-            entries.append((str(row.get(first["field"]) or ""),
-                            partial(_row_value, row, others, line,
-                                    ext_lists.verb_entries(declared, [row],
-                                                           partial(_verb_of, verb, row))
-                                    if row.get("id") else [])))
-        if entries:
-            panel.facts(ui, entries)
+        panel.facts(ui, entries)
+    if ordered:
+        ui.run_javascript(arrange.SCRIPT)
+
+
+async def moved(state: dict[str, Any], event: Any) -> None:
+    """A drop in the panel list drawn last."""
+    move = state.get(_MOVE)
+    try:
+        source, target = int(event["from"]), int(event["to"])
+    except (KeyError, TypeError, ValueError):
+        return
+    if move is not None:
+        await move(source, target)
 
 
 def _verb_of(run: Any, row: dict[str, Any], each: dict[str, Any], _chosen: Any) -> Any:
     return run(row, each)
 
 
-def _act_line(one: dict[str, Any], run: Any) -> None:
-    with ui.element("div").classes("manager-acts"):
-        with ui.element("div").props("role=button tabindex=0").classes("manager-act") \
-                .on("click", lambda _e=None: run(one)) \
-                .on("keydown.enter", lambda _e=None: run(one)):
-            ui.icon(verbs.REFRESH).classes("manager-act-icon")
-            ui.label(str(one.get("label") or one["key"])).classes("manager-act-name")
-
-
-def _row_value(row: dict[str, Any], others: list[dict[str, Any]], line: str,
-               menu: list[panel.Verb]) -> None:
-    with ui.row().classes("items-center gap-2 no-wrap min-w-0 w-full"):
-        with ui.column().classes("gap-0 min-w-0 grow"):
-            if line:
-                ui.label(line).classes("manager-fact-value truncate min-w-0")
-            for column in others:
-                value = row.get(column["field"])
-                if value in (None, ""):
-                    continue
-                if column["kind"] == "state":
-                    look = (column.get("states") or {}).get(str(value)) or {}
-                    tier = {"warn": "warn", "bad": "bad"}.get(str(look.get("tier")), "quiet")
-                    ui.label(str(look.get("label") or value)).classes(
-                        "manager-member-chip manager-chip-" + tier)
+def _list_row(declared: dict[str, Any], row: dict[str, Any], menu: list[panel.Verb],
+              ordered: bool) -> None:
+    first = ext_lists.identifier_of(declared)
+    others = [one for one in declared.get("columns") or [] if one is not first]
+    said = [str(row[each]) for each in first.get("under") or []
+            if row.get(each) not in (None, "")]
+    states = []
+    for column in others:
+        value = row.get(column["field"])
+        if value in (None, ""):
+            continue
+        if column["kind"] == "state":
+            states.append(((column.get("states") or {}).get(str(value)) or {}, str(value)))
+        elif column["field"] not in (first.get("under") or []):
+            said.append(str(value))
+    with ui.row().classes("items-center gap-2 w-full no-wrap manager-member-row"):
+        if ordered:
+            ui.icon("drag_indicator").classes("manager-drag-handle") \
+                .props("tabindex=0 role=button") \
+                .tooltip(t("manager.workbench.drag_hint"))
+        # The chip drops under the text in a narrow panel rather than squeezing a path to a name.
+        with ui.row().classes("items-center gap-x-2 gap-y-1 grow min-w-0"):
+            with ui.column().classes("gap-0 grow basis-40 min-w-0"):
+                named = str(row.get(first["field"]) or "")
+                if first.get("kind") == "path":
+                    panel.path_text(named)
                 else:
-                    ui.label(str(value)).classes("manager-help")
+                    ui.label(named).classes("manager-fact-value truncate min-w-0")
+                for line in said:
+                    ui.label(line).classes("manager-member-table")
+            for look, value in states:
+                tier = str(look.get("tier") or "")
+                chip = ui.label(str(look.get("label") or value)).classes(
+                    f"manager-tier manager-tier--{tier} shrink-0" if tier in ("warn", "bad")
+                    else "manager-member-chip manager-chip-quiet shrink-0")
+                if look.get("why"):
+                    chip.tooltip(str(look["why"]))
         if menu:
             _button, held = panel.menu_button(verbs.MORE, t("manager.needs.row_menu"))
-            panel.verb_menu(held, line, menu)
+            with held:
+                panel.verb_entries(menu, held.close)
+
+
+def _list_buttons(declared: dict[str, Any], now: dict[str, Any], said: dict[str, Any],
+                  rows: list[dict[str, Any]], context: dict[str, Any], again: Any) -> None:
+    """What puts something in the list; with rows in it, also what is done to all of them
+    and filling games from what they hold."""
+    name = str(now.get("name") or "")
+    refill = context["refill"]
+    state = context["state"]
+    fillers = ext_page.fillers(now)
+    adds = {str(each["action"]) for each in declared.get("add") or []}
+
+    def added(message: str) -> None:
+        if not message:
+            return
+        if len(fillers) == 1:
+            undo.act(message, ext_page.fill_label(fillers[0], fillers),
+                     partial(ext_page.fill, fillers[0], state))
+        else:
+            ui.notify(message, type="positive")
+
+    @on_page
+    async def add(action: dict[str, Any]) -> None:
+        if await ext_action.open_action(name, action, done=added):
+            refill()
+
+    @on_page
+    async def act(one: dict[str, Any]) -> None:
+        await ext_lists.run_act(now, str(declared.get("about") or ""), one, again)
+
+    with ui.row().classes("items-center gap-2"):
+        for action in now.get("actions") or []:
+            if action.get("key") in adds:
+                panel.action(str(action.get("label") or action["key"]), partial(add, action),
+                             icon=verbs.ADD, hint=panel.NO_HINT)()
+        if not rows:
+            return
+        for one in said.get("acts") or []:
+            if isinstance(one, dict) and one.get("key") and "url" not in one:
+                panel.action(str(one.get("label") or one["key"]), partial(act, one),
+                             icon=verbs.REFRESH, hint=panel.NO_HINT)()
+        for source in fillers:
+            panel.action(ext_page.fill_label(source, fillers),
+                         partial(ext_page.fill, source, state),
+                         icon=verbs.FETCH, hint=panel.NO_HINT)()

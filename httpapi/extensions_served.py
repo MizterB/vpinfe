@@ -119,6 +119,15 @@ def router(name: str, running: Any) -> APIRouter:
                        body: models.ExtensionVerb) -> dict:
         return ask(serving.list_verb, key, verb, body.ids, changing(request))
 
+    @post("/lists/{key}/verbs/{verb}/undo", "Put back what a list's verb just took")
+    def post_list_verb_undo(request: Request, key: str, verb: str,
+                            body: models.ExtensionVerb) -> dict:
+        return ask(serving.list_verb_undo, key, verb, body.ids, changing(request))
+
+    @post("/lists/{key}/order", "Put a list's rows in order")
+    def post_list_order(request: Request, key: str, body: models.ExtensionVerb) -> dict:
+        return ask(serving.list_order, key, body.ids, changing(request))
+
     @get("/lists/{key}/detail/{row_id:path}", "What the pane beside a list shows for a row")
     def get_list_detail(request: Request, key: str, row_id: str) -> dict:
         reading(request, "list", key)

@@ -2133,7 +2133,8 @@ EXTENSION_DISPLAY_KEYS = DISPLAY_KWARGS | {"reason", "error", "how"}
 # The first segment of a key the host looks up, rather than the extension's code.
 HOST_READS = {"action", "list", "settings", "token", "app", "link", "need"}
 HOST_SEGMENTS = {"label", "description", "title", "column", "header", "help", "view",
-                 "name", "says", "field", "group", "act", "tip", "verb", "confirm"}
+                 "name", "says", "field", "group", "act", "tip", "verb", "confirm",
+                 "order", "empty"}
 
 
 def _extensions() -> list[Path]:

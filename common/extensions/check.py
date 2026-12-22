@@ -23,6 +23,9 @@ from .context import IN_PANEL
 from .host import LOADED, Record, Registry, platform_refusal
 from .store import ExtensionStore
 
+# What fits on one line under the name.
+DESCRIPTION_LIMIT = 40
+
 
 def check(folder: Path | str) -> tuple[list[str], bool]:
     """The report for the extension in `folder`, and whether it passed."""
@@ -147,6 +150,11 @@ def _report(record: Record, lines: list[str]) -> bool:
     problems.extend(one for one in boundary if one.startswith("fails"))
     lines.extend(problems)
     lines.extend(one for one in boundary if one.startswith("warns"))
+    described = f"ext.{record.name}.description"
+    said = manifest.description or i18n.t_source(described)
+    if said != described and len(said) > DESCRIPTION_LIMIT:
+        lines.append(f"warns      the description is {len(said)} characters - it shows under "
+                     f"the name, where {DESCRIPTION_LIMIT} fit")
     if not _has_readme(record.directory):
         lines.append("warns      no README.md in the folder - Help on its page opens it unless "
                      "`home` points elsewhere")
