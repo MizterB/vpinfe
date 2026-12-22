@@ -1,4 +1,4 @@
-"""Pictures VPinMediaDB has replaced since VPinFE placed them, as the last check found them.
+"""Pictures a source has replaced since VPinFE placed them, as the last check found them.
 
 The daily check keeps its answer here, and pages read the answer and never the network. A
 change is a picture VPinFE placed, has not seen altered, and the source no longer publishes.
@@ -142,22 +142,21 @@ def _unchanged(one: Mapping[str, Any], exact: bool) -> bool:
 def unchanged(game_id: str = "", marks: vps_marks.Marks | None = None) -> list[dict[str, Any]]:
     """The changes `pending` offers, each with where its file is and the hash it had, which
     is what a replacement checks the file against before it writes."""
-    from common.online import vpinmediadb
-
     kept = held()
-    if not kept or not sources.enabled(vpinmediadb.SOURCE):
+    on = sources.filling_ids()
+    if not kept or not on:
         return []
     marks = marks or vps_marks.read()
     return [one for one in kept
-            if (not game_id or one["game_id"] == game_id)
+            if one["source"] in on and (not game_id or one["game_id"] == game_id)
             and not set_aside(one, marks) and _unchanged(one, exact=bool(game_id))]
 
 
 def pending(game_id: str = "", marks: vps_marks.Marks | None = None) -> list[dict[str, Any]]:
     """The pictures worth offering now, of the game `game_id` or of every game: the last
     check's answer less what has since changed under it and what the person set aside. A game's
-    own are checked against the file's hash; all games' by the file's size and time. Empty
-    while VPinMediaDB is switched off."""
+    own are checked against the file's hash; all games' by the file's size and time. A picture
+    whose source is switched off is left out."""
     return [{**{name: one[name] for name in FIELDS},
              **{name: one[name] for name in OPTIONAL_FIELDS if name in one},
              "id": key(one["vps_id"], one["kind"])}

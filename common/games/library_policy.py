@@ -1,10 +1,12 @@
-"""What this install collects: media kinds, asset kinds, artwork catalogs, quiet checks.
+"""What this install collects: media kinds, asset kinds, artwork catalogs, quiet checks, and
+the order the catalogs are asked in.
 
 A view over the `library` section of the settings file. The Manager writes through
 `PUT /config`; `set` here writes the file directly and announces nothing, which is for
 tests and for code that is not itself a settings change. Each list holds what is
 switched off, so empty means everything and a kind or a source added in a later
-version arrives switched on.
+version arrives switched on. `source_order` is the exception: it lists the source ids in the
+order they are asked, and one it does not name is asked after those it does.
 """
 
 from __future__ import annotations
@@ -18,7 +20,8 @@ from common.config.paths import get_ini_config
 
 SECTION = "library"
 
-KEYS = ("hidden_media_kinds", "hidden_asset_kinds", "hidden_sources", "hidden_checks")
+KEYS = ("hidden_media_kinds", "hidden_asset_kinds", "hidden_sources", "hidden_checks",
+        "source_order")
 
 # The choices of how a new file of a kind is spelled. Not in KEYS: those are lists.
 NAME_KEYS = ("flyer_name", "instruction_card_name")
@@ -32,7 +35,7 @@ def _as_list(raw: Any) -> list[str]:
 
 
 class LibraryPolicy:
-    """The four lists, read from and written to the settings store."""
+    """The lists, read from and written to the settings store."""
 
     def __init__(self, store: ConfigStore | None = None) -> None:
         self._store = store

@@ -547,10 +547,22 @@ def enabled(source: Source) -> bool:
 
 # What hands files over directly: the catalogs core fetches from.
 
+def _ranked(found: list[Source]) -> list[Source]:
+    """`found` in the order the install set in `source_order`. A source it does not name
+    follows those it does, in the order it was declared; an id that names no source is
+    ignored."""
+    from common.games.library_policy import get_library_policy
+
+    rank: dict[str, int] = {}
+    for name in get_library_policy().get("source_order"):
+        rank.setdefault(name.strip().lower(), len(rank))
+    return sorted(found, key=lambda one: rank.get(one.id.lower(), len(rank)))
+
+
 def catalogs(enabled_ids: tuple[str, ...] | None = None) -> list[Source]:
-    """The sources core fetches from, in the order they were declared. None means all of
+    """The sources core fetches from, in the install's `source_order`. None means all of
     them."""
-    found = [one for one in all_sources() if one.hands_files]
+    found = _ranked([one for one in all_sources() if one.hands_files])
     if enabled_ids is None:
         return found
     wanted = {name.strip().lower() for name in enabled_ids if name.strip()}
@@ -561,6 +573,12 @@ def enabled_ids() -> tuple[str, ...]:
     """The catalogs this install has not switched off. Empty asks none."""
     off = _switched_off()
     return tuple(one.id for one in catalogs() if one.id.lower() not in off)
+
+
+def filling_ids() -> tuple[str, ...]:
+    """The catalogs a fill and the newer-version check use: on, and playing the fill role.
+    In the install's order."""
+    return tuple(one.id for one in catalogs(enabled_ids()) if FILL in one.plays)
 
 
 def offer_from(source_id: str, kind: str, one: Mapping[str, Any]) -> Offer | None:
@@ -632,13 +650,19 @@ def ask(source: Source, kind: str, who: Mapping[str, Any], *,
         automatic: bool = False) -> list[Offer]:
     """What the source offers for `kind`, with `who` plus the sizes the person prefers. An
     offer whose address is on a host the source did not declare is dropped. An ask that
-    reaches the source is counted against its limit."""
+    reaches the source is counted against its limit, and one its limit refuses is empty."""
+    return _ask(source, kind, who, automatic=automatic) or []
+
+
+def _ask(source: Source, kind: str, who: Mapping[str, Any], *,
+         automatic: bool) -> list[Offer] | None:
+    """`ask`, but None where the source's limit refused the ask."""
     from common.online import source_limits
 
     asked = {**size_preferences(), **who}
     if may_fetch() and not (source.offers_all is not None and _held(source, asked)) \
             and not source_limits.allow(source.id, source.limits, automatic=automatic):
-        return []
+        return None
     found = []
     for offer in (source.offers(asked, kind) if source.offers else []):
         if _declared(source, offer):
@@ -655,18 +679,24 @@ def is_alternate(offer: Offer, among: Iterable[Offer]) -> bool:
     return not offer.main and any(one.main for one in among if one.source == offer.source)
 
 
-def answer_for(source: Source, kind: str, who: Mapping[str, Any], *,
-               automatic: bool = False) -> list[Offer] | None:
-    """What the source offers for `kind`, or None unless that is a complete answer. An ask
-    that failed, timed out, was passed over, was told to wait, was held back by the
-    source's limit, or came back empty is not one, so nothing is concluded from it."""
+def reply_for(source: Source, kind: str, who: Mapping[str, Any], *,
+              automatic: bool = False) -> list[Offer] | None:
+    """What the source offers for `kind`: empty where it has none, or serves no such kind,
+    or needs setting up and so is passed over; None where it could not be asked now, because
+    it cannot be reached, its limit is spent, it said to wait or the ask failed."""
     from common.online import source_limits
 
-    if source.offers is None or kind not in source.kinds or passed_over(
-            source, automatic=automatic):
-        return None
+    if source.offers is None or kind not in source.kinds:
+        return []
+    if passed_over(source, automatic=automatic):
+        # An answer already kept costs the source nothing, so its limit does not hold it.
+        kept = source.offers_all is not None and _held(source, {**size_preferences(), **who})
+        if source.status() == NEEDS_SETUP:
+            return []
+        if not (kept and source.status() == READY):
+            return None
     try:
-        found = ask(source, kind, who, automatic=automatic)
+        return _ask(source, kind, who, automatic=automatic)
     except HostQuietError as exc:
         source_limits.wait_until(source.id, exc.until - time.time())
         logger.warning("Source %s said to wait", source.id)
@@ -675,7 +705,37 @@ def answer_for(source: Source, kind: str, who: Mapping[str, Any], *,
         logger.warning("Source %s could not be asked for %s", source.id, kind,
                        exc_info=True)
         return None
-    return found or None
+
+
+def answer_for(source: Source, kind: str, who: Mapping[str, Any], *,
+               automatic: bool = False) -> list[Offer] | None:
+    """What the source offers for `kind`, or None unless that is a complete answer. An ask
+    that failed, timed out, was passed over, was told to wait, was held back by the
+    source's limit, or came back empty is not one, so nothing is concluded from it."""
+    return reply_for(source, kind, who, automatic=automatic) or None
+
+
+def first_offers(kind: str, vps_id: str, enabled_ids: tuple[str, ...] | None = None, *,
+                 who: Mapping[str, Any] | None = None,
+                 automatic: bool = False) -> tuple[list[Offer], Source | None]:
+    """The offers of the first catalog in order that has a file for this kind, and the
+    catalog that could not be asked where one above the answer could not.
+
+    A catalog with none passes the slot down. One that could not be asked holds it: the
+    walk stops there and nothing lower is asked, so a lower source never fills what a higher
+    one may yet have."""
+    for source in catalogs(enabled_ids):
+        reply = reply_for(source, kind, {**(who or {}), "vps_id": vps_id}, automatic=automatic)
+        if reply is None:
+            return [], source
+        if any(one.url for one in reply):
+            return reply, None
+    return [], None
+
+
+def of_first(found: list[Offer]) -> list[Offer]:
+    """The offers of the source `found` leads with, `found` being in catalog order."""
+    return [one for one in found if one.source == found[0].source] if found else []
 
 
 def offers(kind: str, vps_id: str, enabled_ids: tuple[str, ...] | None = None, *,

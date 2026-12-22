@@ -490,6 +490,8 @@
   "config.library.hidden_media_kinds.label": "Ḿèđîà Ķîñđš ţö Ĥîđè",
   "config.library.hidden_sources.description": "Öñŀîñè šöûřçèš ṼÞîñƑÈ đöèš ñöţ šèàřçĥ ƒöř ƒîŀèš",
   "config.library.hidden_sources.label": "Öñŀîñè Šöûřçèš ţö Ĥîđè",
+  "config.library.source_order.description": "Ţĥè öřđèř öñŀîñè šöûřçèš àřè àšķèđ ƒöř ƒîŀèš, ƒîřšţ ţö ŀàšţ",
+  "config.library.source_order.label": "Öñŀîñè Šöûřçè Öřđèř",
   "config.library.pinmame_folder.description": "Ŵĥèřè ÞîñḾÀḾÈ ŀööķš ƒöř ţàƀŀèš ţĥàţ ĥàṽè ñö þîñɱàɱè ƒöŀđèř öƒ ţĥèîř öŵñ",
   "config.library.pinmame_folder.label": "ÞîñḾÀḾÈ Ƒöŀđèř",
   "config.logger.level.choice.debug": "Đèƀûĝ",
@@ -7403,6 +7405,12 @@
   "said.finding_tables": "Ƒîñđîñĝ ţàƀŀèš",
   "said.game_sent": "Šèñţ {game}",
   "said.media_fetch": "Đöŵñŀöàđîñĝ ɱèđîà ƒöř {game}",
+  "said.media_fill.busy": "{source} îš ƀûšý. Çàřřýîñĝ öñ îñ {minutes:n} ɱîñ.",
+  "said.media_fetch_paced": "Đöŵñŀöàđîñĝ ɱèđîà ƒöř {game}. {pace}",
+  "said.media_fill.time": {
+    "one": "Ĝèţţîñĝ ɱèđîà ƒöř {games:n} ĝàɱèš ƒřöɱ {source}, àƀöûţ 1 ĥöûř.",
+    "other": "Ĝèţţîñĝ ɱèđîà ƒöř {games:n} ĝàɱèš ƒřöɱ {source}, àƀöûţ {count:n} ĥöûřš."
+  },
   "said.media_undone": {
     "one": "Þûţ ƀàçķ {count:n} ƒîŀè",
     "other": "Þûţ ƀàçķ {count:n} ƒîŀèš"
@@ -8179,9 +8187,9 @@
   "media_fill.action.open_media": "Öþèñ îñ Ḿèđîà",
   "media_fill.section.added": "Àđđèđ",
   "media_fill.section.nothing_found": "Ñöţĥîñĝ ƒöûñđ",
+  "media_fill.section.waiting": "Ŵàîţîñĝ ƒöř {source}",
   "media_update.section.updated": "Ûþđàţèđ",
   "media_update.section.left": "Ŀèƒţ àš îţ ŵàš",
-  "media_fill.source": "ṼÞîñḾèđîàĐƁ",
   "scan.section.gone": "Ĝöñè",
   "scan.section.new": "Ñèŵ",
   "tools.get.ready": "Řèàđý ţö ûšè",

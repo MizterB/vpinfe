@@ -27,7 +27,8 @@ class LibraryPolicyTests(ConfigStoreTests):
         """Empty in all of them, so a kind added in a later version arrives switched on."""
         self.assertEqual(self.policy.values(),
                          {"hidden_media_kinds": [], "hidden_asset_kinds": [],
-                          "hidden_sources": [], "hidden_checks": []})
+                          "hidden_sources": [], "hidden_checks": [],
+                          "source_order": []})
 
     def test_what_is_set_is_what_is_read_back(self) -> None:
         self.policy.set("hidden_media_kinds", ["loading", "audio"])

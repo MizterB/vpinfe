@@ -33,6 +33,7 @@ from common.security.http_client import Downloaded
 from tests.api.test_backglass_picture import _directb2s
 from tests.support.library import TempTree, fake_game, game_info, write_game
 from tests.support.skips import needs_posix_permissions
+from tests.support.sources import only
 
 FOLDER = "Fathom (Bally 1981)"
 OTHER = "Eight Ball (Bally 1977)"
@@ -145,6 +146,34 @@ class FillTests(_Library):
         hosts = {str(entry.get("host")) for entry in
                  asset_origin.sources(self.folder).values()}
         self.assertEqual(hosts, {"vpinmediadb"})
+
+    def _above(self, **given: Any) -> sources.Source:
+        """A source with a wheel for every game, set above VPinMediaDB in the order."""
+        fields: dict[str, Any] = {
+            "id": "above", "name": "Above", "kinds": frozenset({"wheel"}),
+            "offers": lambda who, kind: [sources.Offer(
+                source="above", name="above.png", url="https://example.invalid/above.png",
+                kind=kind)],
+            "hosts": frozenset({"example.invalid"})}
+        fields.update(given)
+        self.policy.set("source_order", ["above", vpinmediadb.ID])
+        return sources.Source(**fields)
+
+    def test_a_slot_is_filled_from_the_first_source_in_order_that_has_a_file(self) -> None:
+        with only(self._above(), vpinmediadb.SOURCE):
+            media_fill.fill([self.folder])
+
+        placed = self.placed()
+        self.assertEqual(placed[f"(Wheel) {FOLDER}.png"], "https://example.invalid/above.png")
+        self.assertEqual(placed[f"(Backglass) {FOLDER}.png"], _url("bg-1k.png"))
+
+    def test_a_source_that_could_not_be_asked_keeps_its_slots_from_the_one_below(self) -> None:
+        reporter = MagicMock()
+        with only(self._above(state=lambda: sources.UNREACHABLE), vpinmediadb.SOURCE):
+            media_fill.fill([self.folder], reporter=reporter)
+
+        self.assertNotIn(f"(Wheel) {FOLDER}.png", self.placed())
+        self.assertIn(f"(Backglass) {FOLDER}.png", self.placed())
 
     def test_a_slot_with_a_file_is_left_alone(self) -> None:
         self.folder = self.game(OTHER, "fathom", **{"wheel.png": b"mine"})

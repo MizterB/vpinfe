@@ -490,6 +490,8 @@
   "config.library.hidden_media_kinds.label": "Media Kinds to Hide",
   "config.library.hidden_sources.description": "Online sources VPinFE does not search for files",
   "config.library.hidden_sources.label": "Online Sources to Hide",
+  "config.library.source_order.description": "The order online sources are asked for files, first to last",
+  "config.library.source_order.label": "Online Source Order",
   "config.library.pinmame_folder.description": "Where PinMAME looks for tables that have no pinmame folder of their own",
   "config.library.pinmame_folder.label": "PinMAME Folder",
   "config.logger.level.choice.debug": "Debug",
@@ -7403,6 +7405,12 @@
   "said.finding_tables": "Finding tables",
   "said.game_sent": "Sent {game}",
   "said.media_fetch": "Downloading media for {game}",
+  "said.media_fill.busy": "{source} is busy. Carrying on in {minutes:n} min.",
+  "said.media_fetch_paced": "Downloading media for {game}. {pace}",
+  "said.media_fill.time": {
+    "one": "Getting media for {games:n} games from {source}, about 1 hour.",
+    "other": "Getting media for {games:n} games from {source}, about {count:n} hours."
+  },
   "said.media_undone": {
     "one": "Put back {count:n} file",
     "other": "Put back {count:n} files"
@@ -8179,9 +8187,9 @@
   "media_fill.action.open_media": "Open in Media",
   "media_fill.section.added": "Added",
   "media_fill.section.nothing_found": "Nothing found",
+  "media_fill.section.waiting": "Waiting for {source}",
   "media_update.section.updated": "Updated",
   "media_update.section.left": "Left as it was",
-  "media_fill.source": "VPinMediaDB",
   "scan.section.gone": "Gone",
   "scan.section.new": "New",
   "tools.get.ready": "Ready to use",

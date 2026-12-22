@@ -61,6 +61,7 @@ Runtime state written by VPinFE, not shown as a setting.
 | `hidden_media_kinds` | list |  | Kinds of media this library does not collect. VPinFE stops showing and counting them; the files stay where they are. |
 | `hidden_asset_kinds` | list |  | Kinds of supporting file this library does not collect - an all-EM library has no ROMs. A table that will not launch still says so. |
 | `hidden_sources` | list |  | Online sources VPinFE does not search for files |
+| `source_order` | list |  | The order online sources are asked for files, first to last |
 | `hidden_checks` | list |  | Library checks that stay quiet. A check left on reports every table it finds a gap in. |
 | `pinmame_folder` | string |  | Where PinMAME looks for tables that have no pinmame folder of their own |
 | `flyer_name` | choice (visual_pinball, vpinfe) | `visual_pinball` | A new flyer is named this. Visual Pinball's is what other frontends look for. |

@@ -15,6 +15,7 @@ from typing import Any
 from urllib.parse import urlsplit
 
 from common import service_errors
+from common.config.paths import get_ini_config
 from common.games import media_places
 from common.games.game_metadata import game_label
 from common.i18n import t
@@ -54,10 +55,15 @@ def _update_one(record: dict[str, Any]) -> str:
 
 def _run(job: jobs.Job, records: list[dict[str, Any]]) -> dict[str, int]:
     from common.games import game_repository, media_fill
-    from common.online import vpinmediadb
 
-    media_fill.from_mediadb(job)
-    vpinmediadb.warm(None)
+    media_fill.from_sources(job)
+    for source in sources.watched():
+        if source.refresh is not None and source.id in sources.filling_ids():
+            try:
+                source.refresh(get_ini_config())
+            except Exception:
+                logger.warning("Updating art: %s could not be refreshed", source.id,
+                               exc_info=True)
     words = media_label_map()
     catalog = game_repository.catalog()
     by_game: dict[str, list[dict[str, Any]]] = defaultdict(list)
