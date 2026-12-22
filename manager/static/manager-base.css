@@ -1166,8 +1166,9 @@ body::before {
 .manager-dialog--wide.q-card { width: min(var(--dialog-wide), 94vw); }
 .manager-dialog--large.q-card { width: min(var(--dialog-large), 94vw); }
 .manager-dialog--tall.q-card { height: var(--dialog-tall); display: flex; flex-direction: column; }
-/* A step that asks nothing is a sentence and a button, not a list to scroll. */
-.manager-dialog--tall.q-card:has(.manager-wizard--short) { height: auto; }
+/* A step that asks nothing, or a result that is one sentence, is a sentence and a button, not a list to scroll. */
+.manager-dialog--tall.q-card:has(.manager-wizard--short),
+.manager-dialog--tall.q-card:has(.manager-wizard-body > .manager-help:only-child) { height: auto; }
 .manager-dialog--full.q-card {
   width: 100%; height: 100%; max-height: none; border-radius: 0;
   display: flex; flex-direction: column;
