@@ -88,6 +88,8 @@ class Offer:
     # A match by another form of the game's name, which is offered to a person and never
     # filled in on its own.
     name_match: bool = False
+    # A web page a person can open to see the file where it comes from.
+    page: str = ""
 
     @property
     def fillable(self) -> bool:
@@ -741,7 +743,7 @@ def offer_from(source_id: str, kind: str, one: Mapping[str, Any]) -> Offer | Non
     neither a `url` nor an `index_key`, or a field is not the kind of thing it should be."""
     words: dict[str, str] = {}
     for field_name in ("url", "index_key", "name", "size", "version", "hash", "hash_algorithm",
-                       "label"):
+                       "label", "page"):
         found = one.get(field_name, "")
         if not isinstance(found, str):
             return None
@@ -753,11 +755,15 @@ def offer_from(source_id: str, kind: str, one: Mapping[str, Any]) -> Offer | Non
             or not (words["url"] or words["index_key"])):
         return None
     shown = words["name"] or words["url"].rsplit("/", 1)[-1] or words["index_key"]
+    # Imported here: the extensions package imports this module as it loads.
+    from common.extensions import pictures
+
+    page = words["page"] if pictures.is_openable(words["page"]) else ""
     md5 = words["hash"].lower() if words["hash_algorithm"].lower() in ("", "md5") else ""
     return Offer(source=source_id, name=shown, url=words["url"], kind=kind, size=words["size"],
                  md5=md5, length=length, version=words["version"], digest=words["hash"],
                  algorithm=words["hash_algorithm"].lower(), main=main, label=words["label"],
-                 index_key=words["index_key"], name_match=name_match)
+                 index_key=words["index_key"], name_match=name_match, page=page)
 
 
 def _declared(source: Source, offer: Offer) -> bool:

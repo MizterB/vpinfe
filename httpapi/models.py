@@ -3146,7 +3146,8 @@ class MediaOffer(ApiModel):
     variant - "4k" against a catalog that files art by resolution - and is empty for a
     source that publishes one of a thing; only the source that produced it has to understand
     it again. `md5` is the
-    hash of the file where the source publishes one, and empty where it does not."""
+    hash of the file where the source publishes one, and empty where it does not.
+    `page` is a web page a person can open for it."""
 
     source: str
     name: str
@@ -3157,6 +3158,7 @@ class MediaOffer(ApiModel):
     index_key: str = ""
     label: str = ""
     name_match: bool = False
+    page: str = ""
 
 
 class MediaOfferList(ApiModel):

@@ -1388,12 +1388,13 @@ class ExtensionSources:
 
         A source with no `take` is a catalog, and core downloads its files: its `offers(who,
         kind)` answers `[{url or index_key, name, size, bytes, version, hash, hash_algorithm,
-        main, label}]`, or `offers_all(who)` answers `{kind: [that]}` for every kind in one
-        ask, which core keeps for an hour.  `hosts` are the bare host names core may download
-        from for it, and every redirect must stay on one.  `roles` are some of `search`,
-        `fill` and `sync`; `limits` is the asks an hour its service allows, 0 for none;
-        `state()` answers `ready`, `needs_setup` or `unreachable`; `sends` is one plain
-        sentence on what it sends and to whom, and `url` the address of its home page.
+        main, label, page}]`, `page` being a web page a person can open for it, or
+        `offers_all(who)` answers `{kind: [that]}` for every kind in one ask, which core keeps
+        for an hour.  `hosts` are the bare host names core may download from for it, and every
+        redirect must stay on one.  `roles` are some of `search`, `fill` and `sync`; `limits` is
+        the asks an hour its service allows, 0 for none; `state()` answers `ready`,
+        `needs_setup` or `unreachable`; `sends` is one plain sentence on what it sends and to
+        whom, and `url` the address of its home page.
         `refresh(config)`, `listing()`, `upgrades(who, kind)`, `upgrades_for` and `automatic`
         are as for core's own sources; a
         catalog that gives no `upgrades` has the newer pictures core's own check finds of its

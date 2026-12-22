@@ -176,7 +176,8 @@ def _wire(found: list[SourceOffers]) -> list[dict[str, Any]]:
                                "kind": offer.kind, "size": offer.size,
                                "md5": offer.md5, "index_key": offer.index_key,
                                "version": offer.ident,
-                               "label": offer.label, "name_match": offer.name_match}
+                               "label": offer.label, "name_match": offer.name_match,
+                               "page": offer.page}
                               for offer in each.offers]}
                   for each in one.kinds]} for one in found]
 

@@ -5551,7 +5551,8 @@ a.manager-member-go, a.manager-member-go:hover, a.manager-member-go:focus-visibl
 }
 .manager-pair-drop-icon { font-size: var(--icon-slot); color: var(--ink-3); }
 .manager-pair-choose--late { display: none; }
-.manager-pair-trip--narrow { display: none; }
+.manager-pair-art .manager-link-out { max-width: 100%; }
+.manager-pair-art .manager-link-out > :first-child { white-space: normal; }
 .manager-drop-hot .manager-pair-drop { border-color: var(--accent); background: var(--accent-wash); }
 .manager-source-list > .manager-source-row, .manager-pick-list > .manager-source-row,
 .manager-folder-list > .manager-source-row {
@@ -5636,6 +5637,4 @@ a.manager-member-go, a.manager-member-go:hover, a.manager-member-go:focus-visibl
   .manager-pair-drop { padding: 6px; }
   .manager-source-thumb--slot { width: 84px; height: 56px; }
   .manager-pair-choose--late { display: flex; }
-  .manager-pair-trip--wide { display: none; }
-  .manager-pair-trip--narrow { display: block; }
 }

@@ -115,7 +115,8 @@ def get_offers(vps_id: str = Query(...),
     found = sources.offers(kind, vps_id, sources.enabled_ids())
     return models.MediaOfferList.model_validate(
         {"offers": [{"source": offer.source, "name": offer.name, "url": offer.url,
-                     "kind": offer.kind, "size": offer.size, "md5": offer.md5}
+                     "kind": offer.kind, "size": offer.size, "md5": offer.md5,
+                     "page": offer.page}
                     for offer in found if offer.url]})
 
 
