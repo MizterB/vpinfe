@@ -5320,8 +5320,8 @@ svg.manager-cell-noart {
 }
 /* An extension's panel is drawn by the workbench, not inside the sections box above, so at
    a phone's width the Key box shared 72px with its Clear button.  The same stacking, keyed
-   to the workbench's own width. */
-@container (max-width: 659px) {
+   to the workbench's own width, and only that narrow: wider panels keep two columns. */
+@container (max-width: 419px) {
   .manager-workbench-body .manager-facts { grid-template-columns: minmax(0, 1fr); }
   .manager-workbench-body .manager-fact-label {
     grid-row: auto; align-self: start;
