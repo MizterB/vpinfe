@@ -163,7 +163,7 @@ def _more() -> None:
 
 def _row(block: Sources, one: dict[str, Any], at: int, of: int) -> None:
     status = str(one.get("status") or source_registry.READY)
-    waiting = status == source_registry.NEEDS_SETUP
+    waiting = status in (source_registry.NEEDS_SETUP, source_registry.NO_FOLDERS)
     with ui.row().classes("items-center gap-2 w-full no-wrap manager-member-row"):
         if at >= 0:
             ui.icon(verbs.DRAG).classes("manager-drag-handle") \
@@ -197,6 +197,10 @@ def _chip(status: str, notice: str) -> None:
         panel.state(t("manager.settings.sources_needs_setup"), "warn", hint=notice)()
     elif status == source_registry.UNREACHABLE:
         panel.state(t("manager.settings.sources_cant_reach"), "bad", hint=notice)()
+    elif status == source_registry.NO_FOLDERS:
+        panel.state(t("manager.settings.sources_no_folders"), "off", hint=notice)()
+    elif status == source_registry.FOLDER_NOT_FOUND:
+        panel.state(t("manager.settings.sources_folder_missing"), "warn", hint=notice)()
 
 
 def _flipper(block: Sources, source_id: str) -> Callable[[Any], Any]:

@@ -3,7 +3,7 @@
 `ctx.games` is the library and everything core offers by name.  `ctx.uploads` imports files into
 it, the way a drop onto the Manager does.  `ctx.sources` is where Add and Replace can get a
 file from online.  `ctx.collections` is the collections.  `ctx.apps` is how another format of
-table becomes first class.
+table becomes first class.  `ctx.media_layouts` reads how another frontend files its media.
 
 ## `ctx.games`
 
@@ -556,14 +556,98 @@ Raises `ContractError` as `plan` does, and for a `declared` field it does not ta
 refusals the routes give raise an error whose text says why, for `ctx.why`, and so does a
 source with nothing in it to import.
 
+## `ctx.media_layouts`
+
+How another frontend files a game's media: a folder per kind, each file named for the game.
+Core holds the layouts, so everything that reads one agrees about what a folder holds.  It is
+new in platform 2, so an extension that calls it says `requires_platform: 2`.  Listing a folder
+needs the `fs:read` capability; the tables of which folder holds which kind need nothing.  It
+lists the folder it is given and returns names and paths.  It opens no file, and it does not
+require the folder to be one declared through `ctx.files.set_roots`, because an importer finds
+where a frontend keeps its media by reading that frontend's database first.
+
+Two layouts are known: `pinballx`, which PinballY shares, and `popper`.
+
+### `ctx.media_layouts.kinds`
+
+`ctx.media_layouts.kinds(layout) -> dict`.  Required: `layout`.
+
+Which of the library's media kinds each of the layout's folders holds, by the folder's name as
+the frontend writes it.  A folder that is not in the answer holds nothing of ours.
+
+```python
+by_folder = ctx.media_layouts.kinds("popper")   # {"PlayField": "playfield", ...}
+```
+
+### `ctx.media_layouts.read`
+
+`ctx.media_layouts.read(layout, media_root, names, shared=None) -> dict`.  Required: `layout`,
+`media_root`, `names`.
+
+The files filed under each game, as `(folder, path, shared)` for each key of `names`.
+`names` maps a key to the names its files may be filed under.  A file belongs to a game when
+its name starts with one of them, without regard to case, and the longest name wins across
+every key given, so pass the whole database at once.  A `pinballx` file that PinballX left as
+a backup, named like `Taxi.old[1].png`, is skipped.  `shared` is what `shared` answered, so a source with
+several systems lists its shared folders once.
+
+```python
+shared = ctx.media_layouts.shared(root / "Media")
+found = ctx.media_layouts.read("pinballx", root / "Media" / "Visual Pinball X",
+                               {"Taxi": ["Taxi", "Taxi (Williams 1988)"]}, shared)
+```
+
+Raises `ContractError` for a layout core does not know, and for listing a folder without
+`fs:read`.
+
+### `ctx.media_layouts.shared`
+
+`ctx.media_layouts.shared(root) -> dict`.  Required: `root`.
+
+The files in the folders every `pinballx` system shares, as `(file name, path)` by folder,
+for the folders under `root`.  List it once for a source and hand it to `read`.
+
+### `ctx.media_layouts.unlisted`
+
+`ctx.media_layouts.unlisted(media_root) -> list`.  Required: `media_root`.
+
+The folders under a `pinballx` system's media folder that no kind is read from: whatever else
+a person filed art in.
+
+### `ctx.media_layouts.popper_folders`
+
+`ctx.media_layouts.popper_folders(media_root) -> list`.  Required: `media_root`.
+
+`(folder as Popper names it, folder name on disk)` for each folder under an emulator's media
+directory, matched without regard to case.  The folders of generated thumbnails are left out.
+
+### `ctx.media_layouts.holds_popper_media`
+
+`ctx.media_layouts.holds_popper_media(folder) -> bool`.  Required: `folder`.
+
+Whether a folder is an emulator's media directory: it has one of Popper's folders in it.
+
+### `ctx.media_layouts.flyer_pages`
+
+`ctx.media_layouts.flyer_pages() -> tuple`.
+
+The pages of a PinballY flyer, in the order it shows them.
+
+### `ctx.media_layouts.layouts`
+
+`ctx.media_layouts.layouts() -> tuple`.
+
+The layouts core can read.
+
 ## `ctx.sources`
 
 An Online source in Add and Replace.  See [An Online source](offers.md#an-online-source).
 
 ### `ctx.sources.contribute`
 
-`ctx.sources.contribute(key, name, kinds, offers, take, take_many=None, act=None, look=None)`.
-Required: the first five.
+`ctx.sources.contribute(key, name, kinds, offers, take, take_many=None, act=None, look=None,
+files=None, by_name=False, newer=True)`.  Required: the first five, or the first four with
+`files` in place of `take`.
 
 `key` is lower-case words joined by underscores, and the source is stored under
 `<extension>.<key>`.  `name` is what the person reads.  `kinds` is a list of the names a slot is
@@ -594,6 +678,18 @@ ctx.sources.contribute("files", "Example Files", ["wheel", "pup_pack"],
 Needs `games:read` in the manifest's `scopes` and Library in its `tiers`; without them the call
 raises `ContractError`, and so does a `key` used twice, a `name` or `key` that is empty, and an
 `offers` or `take` that is not callable.  A source is removed when its extension is switched off.
+
+### `ctx.sources.put_first`
+
+`ctx.sources.put_first(key)`.  Required: `key`.
+
+Switches the source `key` on and asks it before every other catalog, for the moment a person
+gives it something to read.  The order is theirs to change after.  Raises `ContractError` for a
+`key` the extension has not contributed.
+
+```python
+ctx.sources.put_first("folders")
+```
 
 ### `ctx.sources.changed`
 

@@ -27,6 +27,7 @@ from .fields import FieldError, settings_fields, ticked
 from .games import GAMES_READ, ExtensionGames
 from .hardware import ExtensionHardware
 from .library_collections import ExtensionCollections
+from .media_layouts import ExtensionMediaLayouts
 from .pictures import is_openable
 from .store import ExtensionStore
 from .system import ExtensionSystem
@@ -143,6 +144,10 @@ class ExtensionFiles:
 
     def roots(self) -> tuple[str, ...]:
         return self._roots
+
+    def may_read(self) -> bool:
+        """Whether the manifest declared `fs:read`."""
+        return self._allowed
 
     def may_write(self) -> bool:
         """Whether the manifest declared `fs:write`, which is what lets core take a
@@ -1295,11 +1300,13 @@ class ExtensionSources:
     """Online places a game's files can be had from, which core offers in Add and Replace."""
 
     def __init__(self, name: str, scopes: Iterable[str], reaches: Iterable[str],
-                 official: bool = False) -> None:
+                 official: bool = False,
+                 folders: ExtensionFiles | None = None) -> None:
         self._name = name
         self._official = official
         self._reads_games = GAMES_READ in frozenset(scopes)
         self._reaches = frozenset(reaches)
+        self._folders = folders
         self._keys: set[str] = set()
 
     def contribute(self, key: str, name: str, kinds: Iterable[str],
@@ -1316,7 +1323,8 @@ class ExtensionSources:
                    roles: Iterable[str] = (), hosts: Iterable[str] = (), limits: int = 0,
                    state: Callable[[], str] | None = None, sends: str = "",
                    offers_all: Callable[[dict], Any] | None = None,
-                   url: str = "") -> None:
+                   url: str = "", files: Callable[[str], str | None] | None = None,
+                   by_name: bool = False, newer: bool = True) -> None:
         """An Online source for the kinds of file in `kinds`, as core names them: a media
         kind, an asset kind, a whole-folder kind or `table`.
 
@@ -1364,6 +1372,16 @@ class ExtensionSources:
         catalog that gives no `upgrades` has the newer pictures core's own check finds of its
         files.
         No source replaces a file by itself: a newer file is something the person takes.
+
+        A catalog whose files are in folders on this device gives `files(index_key)` in
+        place of `hosts`: it answers the path of the file one of its offers stands for, and
+        its offers carry that `index_key` and no `url`.  Core copies the file only when the
+        path, with every link followed, is inside a folder the extension gave `set_roots`
+        and no larger than the kind allows; it never reads a path anyone else sends, and never
+        moves or changes the original.  An offer with `name_match` true is listed for a person
+        to pick and never filled in on its own.  `by_name` asks it about a game with no VPS
+        entry, by the game's name in `who`; `newer` false says it never flags a newer file.
+        `state()` may also answer `no_folders` and `folder_not_found`.
 
         Needs `games:read` in the manifest, and Library in its `tiers`.  A source named for
         the extension itself takes core's kept id of that name only when the extension
@@ -1414,6 +1432,17 @@ class ExtensionSources:
         if home and not WEB_ADDRESS.match(home):
             raise ContractError(f"{self._name} gives its Online source {wanted!r} a url "
                                 "that is not a web address")
+        if files is not None:
+            if not callable(files):
+                raise ContractError(f"{self._name} gives its Online source {wanted!r} files "
+                                    "that is not a function")
+            if take is not None or hosts:
+                raise ContractError(f"{self._name} gives its Online source {wanted!r} files "
+                                    "with a take or hosts")
+            if self._folders is None or not self._folders.may_read():
+                raise ContractError(f"{self._name} reads folders for its Online source "
+                                    f"{wanted!r}, which needs the fs:read capability its "
+                                    "manifest does not declare")
         kept = wanted in sources.KEPT_IDS and wanted == self._name
         if kept and not self._official:
             raise ContractError(f"{self._name} names an Online source {wanted!r}, which is "
@@ -1433,7 +1462,9 @@ class ExtensionSources:
                 roles=[str(one) for one in roles],
                 hosts=[str(one).strip().lower() for one in hosts], limits=limits,
                 state=state, sends=str(sends or "").strip(), offers_all=offers_all,
-                kept=kept, url=home)
+                kept=kept, url=home, files=files,
+                roots=self._folders.roots if files is not None and self._folders else None,
+                by_name=bool(by_name), newer=bool(newer))
         except (ValueError, IndexError) as exc:
             raise ContractError(f"{self._name}: {exc}") from exc
         self._keys.add(wanted)
@@ -1494,6 +1525,15 @@ class ExtensionSources:
                                          str(one.get("kind") or ""),
                                          str(one.get("version") or ""), str(one.get("date") or ""))
         return listed
+
+    def put_first(self, key: str) -> None:
+        """Switch the source `key` on and ask it before every other catalog.  For the moment
+        a person gives it something to read; the order is theirs to change after."""
+        from common.online import sources
+
+        if key not in self._keys:
+            raise ContractError(f"{self._name} put {key!r} first, which it has not contributed")
+        sources.put_first(f"{self._name}.{key}")
 
     def changed(self, vps_id: str) -> None:
         """What this extension's sources offer for the VPS entry has moved: a download
@@ -1661,10 +1701,11 @@ class ExtensionContext:
         self.entries = ExtensionEntries(manifest.name)
         self.catalogs = ExtensionCatalogs(manifest.name)
         self.sources = ExtensionSources(manifest.name, manifest.scopes,
-                                        manifest.reaches, official)
+                                        manifest.reaches, official, self.files)
         self.tokens = ExtensionTokens(manifest.name)
         self.games = ExtensionGames(manifest.name, manifest.scopes, self.files)
         self.uploads = ExtensionUploads(manifest.name, manifest.scopes, self.files, self.games)
+        self.media_layouts = ExtensionMediaLayouts(manifest.name, manifest.capabilities)
         self.collections = ExtensionCollections(manifest.name, manifest.scopes)
         self.system = ExtensionSystem(manifest.name, manifest.scopes)
         self.hardware = ExtensionHardware(manifest.name, manifest.scopes)

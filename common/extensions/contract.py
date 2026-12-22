@@ -36,9 +36,10 @@ else:
 
 # The platform ABI: the register/ctx signature, the event vocabulary and the scope
 # vocabulary, versioned as one thing. An extension names the version it was written
-# against and core refuses one it cannot honor.
-PLATFORM_ABI = 1
-SUPPORTED_ABI: frozenset[int] = frozenset({PLATFORM_ABI})
+# against and core refuses one it cannot honor. 2 adds `ctx.media_layouts`; an extension
+# written for 1 runs unchanged.
+PLATFORM_ABI = 2
+SUPPORTED_ABI: frozenset[int] = frozenset({1, PLATFORM_ABI})
 
 MANIFEST_NAME = "extension.json"
 

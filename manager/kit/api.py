@@ -1093,7 +1093,8 @@ class ApiClient:
             + urlencode({"kind": kind, "row": row, "game_id": game_id, "vps_id": vps_id,
                          "name": name}))
 
-    def game_offers(self, game_id: str, vps_id: str, name: str, kinds: list[str]) -> dict:
+    def game_offers(self, game_id: str, vps_id: str, name: str, kinds: list[str],
+                    folders: bool = False) -> dict:
         """What every enabled source has for a game, in one call: for each source asked, its
         answer per kind, with the reason where it could not answer. `vps_id` and `name` ask
         about another entry than the game's own; empty asks about its own. No kinds asks
@@ -1101,6 +1102,8 @@ class ApiClient:
         if not kinds:
             return {"game_id": game_id, "vps_id": vps_id, "sources": []}
         asked: list[tuple[str, str]] = [("kind", one) for one in kinds]
+        if folders:
+            asked.append(("folders", "true"))
         if vps_id:
             asked += [("vps_id", vps_id), ("name", name)]
         return self._get(f"/games/{quote(game_id, safe='')}/offers"
@@ -1127,11 +1130,17 @@ class ApiClient:
                     .get("results") or [])
 
     def fetch_media(self, game_id: str, table_id: str, kind: str, source: str,
-                    vps_id: str, size: str = "") -> dict:
-        """Pull a catalog's media into the slot. The API resolves the link itself."""
+                    vps_id: str, size: str = "", index_key: str = "") -> dict:
+        """Pull a catalog's media into the slot. The API resolves the link itself, or the
+        file the source offers under `index_key`: a key, never a path."""
         return self._post(f"/games/{game_id}/media/{kind}/fetch",
                           {"source": source, "vps_id": vps_id, "size": size,
-                           "table": table_id or ""})
+                           "table": table_id or "", "index_key": index_key})
+
+    def folder_file_url(self, source: str, key: str) -> str:
+        """Where the browser fetches a file of a source that reads this device's folders, to
+        look at it. Loopback only."""
+        return "/api/v1/media-sources/preview?" + urlencode({"source": source, "key": key})
 
     def draw_backglass_picture(self, game_id: str, table_id: str, kind: str = "") -> dict:
         """Draw the picture of the backglass file of `kind` into the slot, the backglass

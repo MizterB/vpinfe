@@ -12,12 +12,17 @@ from __future__ import annotations
 
 import logging
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, Query, Request
+from starlette.responses import FileResponse
 
-from common.online import source_notices, sources
+from common import service_errors
+from common.i18n import t
+from common.media import folder_browse
+from common.online import offer_files, source_notices, sources
 
 from . import models, scopes
-from .auth import requires
+from .auth import ForbiddenError, caller_is_local, requires
+from .responses import LIBRARY_FILE
 
 logger = logging.getLogger("vpinfe.httpapi.mediasources")
 
@@ -32,6 +37,8 @@ def _trouble(source: sources.Source) -> tuple[str, str]:
     declared = source.state() if source.state is not None else sources.READY
     if declared == sources.NEEDS_SETUP:
         return sources.NEEDS_SETUP, said.get(sources.NEEDS_SETUP, "")
+    if declared in (sources.NO_FOLDERS, sources.FOLDER_NOT_FOUND):
+        return declared, t(f"said.source.{declared}", source=source.name)
     if sources.UNREACHABLE in said or declared == sources.UNREACHABLE:
         return sources.UNREACHABLE, said.get(sources.UNREACHABLE, "")
     return sources.READY, ""
@@ -47,7 +54,8 @@ def _entry(source: sources.Source) -> dict:
             "enabled": sources.enabled(source), "kinds": sorted(source.kinds),
             "extension": extension, "key": key,
             "always_on": source.always_on, "versions": source.versions,
-            "catalog": source.hands_files, "status": status, "notice": notice}
+            "catalog": source.hands_files, "status": status, "notice": notice,
+            "folders": source.files is not None}
 
 
 def _in_order() -> list[sources.Source]:
@@ -92,4 +100,21 @@ def get_offers(vps_id: str = Query(...),
     return models.MediaOfferList.model_validate(
         {"offers": [{"source": offer.source, "name": offer.name, "url": offer.url,
                      "kind": offer.kind, "size": offer.size, "md5": offer.md5}
-                    for offer in found]})
+                    for offer in found if offer.url]})
+
+
+@router.get("/preview", summary="One file of a source that reads this device's folders",
+            dependencies=[requires(scopes.CONFIG_WRITE)])
+def get_preview(request: Request, source: str = Query(...),
+                key: str = Query(...)) -> FileResponse:
+    """The file an offer's `index_key` stands for, so a picker can show it before it is
+    taken. The source turns the key into a file and core serves it only from inside the
+    folders the source declared; a path is never read from the caller. This device's own
+    Manager only."""
+    if not caller_is_local(request):
+        raise ForbiddenError(t("error.folders.this_device_only"))
+    try:
+        found = offer_files.preview_path(source, key)
+    except offer_files.FolderFileError:
+        raise service_errors.NotFoundError(t("error.folders.no_file")) from None
+    return FileResponse(folder_browse.media_file(str(found)), headers=LIBRARY_FILE)
