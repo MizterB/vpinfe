@@ -15,7 +15,7 @@ def _source(source_id: str, **more: Any) -> dict[str, Any]:
             "status": "ready", "notice": "", **more}
 
 
-def _block(*found: dict[str, Any], hidden: list[str] | None = None) -> media_sources.Sources:
+def _block(*found: dict[str, Any], hidden: list[str] | None = None) -> Any:
     library = MagicMock()
     block = media_sources.Sources(library, list(found), {"hidden_sources": hidden or []})
     block.redraw = MagicMock()

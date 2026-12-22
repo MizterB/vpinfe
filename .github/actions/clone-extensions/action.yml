@@ -26,7 +26,7 @@ runs:
         repository: vpinfe/extension-vpinmediadb
         path: extensions/vpinmediadb
 
-    - name: Clone the vpxmedia extension
+    - name: Clone the VPXMedia extension
       uses: actions/checkout@v5
       with:
         repository: vpinfe/extension-vpxmedia

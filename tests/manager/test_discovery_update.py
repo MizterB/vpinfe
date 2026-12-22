@@ -26,8 +26,11 @@ class AskFirst(unittest.IsolatedAsyncioTestCase):
             return {"updated": 3}
 
         self.refuse = True
-        self.library.update_media.side_effect = lambda game, confirmed: self.calls.append(
-            confirmed) or {"id": "j"}
+        def update_media(game: Any, confirmed: bool) -> dict[str, str]:
+            self.calls.append(confirmed)
+            return {"id": "j"}
+
+        self.library.update_media.side_effect = update_media
         self.enterContext(patch.object(discovery_update, "_finished", new=finished))
         self.ask = self.enterContext(patch.object(
             discovery_update.confirm, "ask",

@@ -68,7 +68,7 @@ VPinFE matches each game to its [VPS](https://virtualpinballspreadsheet.github.i
 VPinFE fills the media your games are missing from the sources listed at the top of **Settings > Library > Media**, in the order shown, and never replaces media you chose.  A game takes each file from the first source that has it.  Drag a source to move it, or use its menu to move it up or down, and use its switch to turn it off.
 
 - [VPinMediaDB](https://github.com/superhac/vpinmediadb) supplies pictures and videos.  It comes with VPinFE and is on from the first run.
-- [vpxmedia](https://media.vpinplay.com) supplies wheels, logos, flyers, sounds and more.  It comes with VPinFE and waits for a key: paste yours in Setup, or later on its page, which clicking its row opens.  Once it has one it is turned on and put first.  **Review on vpxmedia**, on the same page, lists your tables to the site so you can choose what to take there, and takes only what you chose.
+- [VPXMedia](https://media.vpinplay.com) supplies wheels, logos, flyers, sounds and more.  It comes with VPinFE and waits for a key: paste yours in Setup, or later on its page, which clicking its row opens.  Once it has one it is turned on and put first.  **Review on VPXMedia**, on the same page, lists your tables to the site so you can choose what to take there, and takes only what you chose.
 - **Media Folders** reads folders you already have, in the Popper, PinballX or PinballY layout or plain files named for the game.  Click its row to open its page and add them there.  VPinFE only reads them: a file is copied into the game, and your folders are never changed.
 
 Each source's page has **Fill Missing Media**, which gets what that source has for the games that are missing it, as one job with one **Undo**.  A source that is not ready says why on its row: **Needs Setup**, **Can't Reach** or **Folder Not Found**.
@@ -83,7 +83,7 @@ Only the kinds your library collects are downloaded, and the playfield is downlo
 
 The image beside a game, table or collection's name in the Manager's lists is **Art in Lists**, under **Settings > VPinFE > Manager**.  It is the wheel unless you pick the backglass, the playfield, the logo or none, and it offers only the kinds your library collects.  A game or table shows the art the frontend shows for it, and its icon where it has none.  A collection shows its own picture whichever kind you pick.
 
-VPinFE works beside other tools that fill the same folders, such as vpxmedia-sync, VPinOS's VPXMedia, another frontend, or your own copying.  It never replaces or removes a file another tool put there, and a file it placed that another tool changed is left as it is.
+VPinFE works beside other tools that fill the same folders, such as vpxmedia-sync, VPinOS's VPXMedia app, another frontend, or your own copying.  It never replaces or removes a file another tool put there, and a file it placed that another tool changed is left as it is.
 
 To supply all your media yourself, build with `--user-media` (see [Technical Details](technical-details.md#using-your-own-media-user-media)).
 

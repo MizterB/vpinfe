@@ -1,6 +1,6 @@
-"""Setup's Media step: the key that turns vpxmedia on, taken before the Tables step.
+"""Setup's Media step: the key that turns VPXMedia on, taken before the Tables step.
 
-The key is written through the extension's own settings, so vpxmedia checks it on the way
+The key is written through the extension's own settings, so VPXMedia checks it on the way
 in; a refusal comes back as the reason, drawn under the key with the step still open.
 """
 
@@ -28,19 +28,19 @@ NEEDS_SETUP = "needs_setup"
 
 
 class RefusedError(Exception):
-    """vpxmedia would not take the key, with its own words for why."""
+    """VPXMedia would not take the key, with its own words for why."""
 
 
 @dataclass
 class Media:
-    """What the step knows about vpxmedia, read when Setup opens."""
-    # vpxmedia is running on this install; where it is not the step is not asked.
+    """What the step knows about VPXMedia, read when Setup opens."""
+    # VPXMedia is running on this install; where it is not the step is not asked.
     here: bool = False
     # A key is already held, so Next needs nothing typed.
     held: bool = False
     # Where the key is got.
     url: str = ""
-    # What vpxmedia said about the key last, drawn under it once.
+    # What VPXMedia said about the key last, drawn under it once.
     refusal: str = ""
 
 
@@ -88,7 +88,7 @@ async def ask(media: Media) -> dict[str, Any]:
 
 
 async def answer(media: Media, values: dict[str, Any]) -> None:
-    """Writes the key typed, if one was. Raises `RefusedError` with vpxmedia's reason when it is
+    """Writes the key typed, if one was. Raises `RefusedError` with VPXMedia's reason when it is
     not taken, and holds nothing then."""
     key = _typed(values)
     if not key:

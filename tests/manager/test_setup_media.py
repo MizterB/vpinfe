@@ -49,7 +49,7 @@ class MediaStepTests(_Fresh):
     def test_a_refused_key_stays_on_the_step_with_the_reason_under_the_key(self) -> None:
         session = _session()
         client = mock.Mock()
-        client.ext_put.side_effect = ApiError("vpxmedia didn't accept this key.")
+        client.ext_put.side_effect = ApiError("VPXMedia didn't accept this key.")
 
         with mock.patch.object(setup_media, "ApiClient", return_value=client):
             answer = _ran(setup.calls(session).check({"api_key": "wrong"}, setup.MEDIA))

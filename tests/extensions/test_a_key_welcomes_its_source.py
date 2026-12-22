@@ -14,7 +14,7 @@ from tests.support.sources import only
 
 
 def _vpxmedia(state: list[str]) -> Source:
-    return Source(id="vpxmedia", name="vpxmedia", extension="vpxmedia",
+    return Source(id="vpxmedia", name="VPXMedia", extension="vpxmedia",
                   kinds=frozenset({"wheel"}), state=lambda: state[0])
 
 

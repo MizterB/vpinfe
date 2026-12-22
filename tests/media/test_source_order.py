@@ -7,6 +7,7 @@ import tempfile
 import unittest
 from pathlib import Path
 from typing import Any
+from unittest.mock import MagicMock
 
 from common.config.config_store import ConfigStore
 from common.games import library_policy
@@ -122,9 +123,11 @@ class OrderTests(unittest.TestCase):
                     for name in ("first", "second", "third")]
 
         with only(_source("many", offers=several)):
-            self.assertEqual(sources.url_for("many", "wheel", "v").version, "second")
-            self.assertEqual(sources.url_for("many", "wheel", "v", version="third").version,
-                             "third")
+            default = sources.url_for("many", "wheel", "v")
+            chosen = sources.url_for("many", "wheel", "v", version="third")
+            assert default is not None and chosen is not None
+            self.assertEqual(default.version, "second")
+            self.assertEqual(chosen.version, "third")
             self.assertIsNone(sources.url_for("many", "wheel", "v", version="gone"))
 
     def test_a_slot_passes_down_past_a_source_whose_only_file_is_refused(self) -> None:
@@ -150,7 +153,9 @@ class OrderTests(unittest.TestCase):
         with only():
             sources.register(listed)
             self.assertEqual([one.name for one in sources.offers("wheel", "v")], ["old"])
-            sources.refresh_source(sources.get("listed"), None)
+            kept = sources.get("listed")
+            assert kept is not None
+            sources.refresh_source(kept, MagicMock())
             self.assertEqual([one.name for one in sources.offers("wheel", "v")], ["new"])
 
 
