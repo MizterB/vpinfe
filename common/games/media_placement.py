@@ -352,15 +352,33 @@ def place_detailed(game_dir: str | Path, kind: str, stem: str, source: str | Pat
 
     with staged_for(target) as staged:
         shutil.copy2(source, staged)
+        for sibling in displaced:
+            if str(sibling) != str(target) and _is_target(sibling, target):
+                sibling.unlink(missing_ok=True)
     for sibling in displaced:
-        # By spelling: where the filesystem ignores case, a Path of another case compares
-        # equal, and a file kept under its old spelling would be written over in place.
-        if str(sibling) != str(target):
+        if _another_file(sibling, target):
             try:
                 sibling.unlink()
             except OSError:
                 logger.warning("Could not remove %s", sibling)
     return Placed(target, displaced, kept)
+
+
+def _is_target(path: Path, target: Path) -> bool:
+    """Whether `path` names the file `target` names, spelled differently: where the
+    filesystem ignores case, the old spelling has to go before the new one is moved in, or
+    the file keeps the old name."""
+    try:
+        return path.samefile(target)
+    except OSError:
+        return False
+
+
+def _another_file(path: Path, target: Path) -> bool:
+    """Whether `path` is a file other than `target`, which has just been written. Where the
+    filesystem ignores case, the old spelling is the new file, and removing it removes the
+    new one."""
+    return str(path) != str(target) and not _is_target(path, target)
 
 
 def place_over(game_dir: str | Path, old: Path, source: str | Path,
@@ -381,7 +399,7 @@ def place_over(game_dir: str | Path, old: Path, source: str | Path,
     with staged_for(target) as staged:
         shutil.copy2(source, staged)
     for path in going:
-        if str(path) != str(target):
+        if _another_file(path, target):
             try:
                 path.unlink(missing_ok=True)
             except OSError:
