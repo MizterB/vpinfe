@@ -1401,8 +1401,6 @@ async def _identity_rows(context: dict[str, Any]) -> list[tuple[Any, Any]]:
     if not is_local(context) and not mobile:
         rows_out.append(panel.note(t("manager.devices.name_note")))
     rows_out.append((t("manager.devices.features"), _feature_chips(device.get("features"))))
-    if device.get("features"):
-        rows_out.append(panel.note(t("manager.devices.features_note")))
     if is_phone(context):
         rows_out += await _vpx_rows(context)
     return rows_out

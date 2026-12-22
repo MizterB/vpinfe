@@ -140,7 +140,7 @@ Runtime state written by VPinFE, not shown as a setting.
 
 | Key | Type | Default | Description |
 | --- | --- | --- | --- |
-| `recorder` | choice (screen, vpx) | `screen` | Visual Pinball draws the table itself: faster, all at once, as it plays here |
+| `recorder` | choice (screen, vpx) | `screen` | Record With |
 | `playfield` | choice (both, image, video, none) | `both` | Playfield |
 | `backglass` | choice (both, image, video, none) | `both` | Backglass |
 | `scoreview` | choice (both, image, video, none) | `both` | Score View |
