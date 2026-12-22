@@ -149,7 +149,7 @@ class TheDiscoveryPage(_Offloaded):
 
     async def test_the_spreadsheet_comes_first_then_the_time_it_was_checked_then_the_sources(
             self) -> None:
-        shown = await self._draw(EXTENSION, VPINMEDIADB)
+        shown = await self._draw(VPINMEDIADB, EXTENSION)
 
         self.assertEqual(["Updates", "Show Updates", "note", "Home Shelves", "lede", "full",
                           "Sources"], shown[:7])
@@ -171,27 +171,17 @@ class TheDiscoveryPage(_Offloaded):
         self.assertEqual(["new"], block.off)
         library.manager_policy.assert_not_called()
 
-    async def test_the_catalog_is_first_with_a_line_under_it_and_a_rule_between_sources(
+    async def test_a_rule_sits_between_sources(
             self) -> None:
-        shown = await self._draw(EXTENSION, VPINMEDIADB)
+        shown = await self._draw(VPINMEDIADB, EXTENSION)
 
         sources = shown[shown.index("sub Last Checked") + 2:]
-        self.assertEqual(["VPinMediaDB", "note", "rule", "Example Files"], sources)
+        self.assertEqual(["VPinMediaDB", "rule", "Example Files"], sources)
 
     async def test_one_source_has_no_rule_after_it(self) -> None:
         shown = await self._draw(VPINMEDIADB)
 
-        self.assertEqual(["VPinMediaDB", "note"], shown[shown.index("sub Last Checked") + 2:])
-
-    async def test_the_catalog_line_is_the_words_for_it(self) -> None:
-        await self._page(_library({}, VPINMEDIADB))
-        entries = self.drawn
-        [catalog] = [at for at, entry in enumerate(entries) if entry[0] == "VPinMediaDB"]
-
-        self.assertIs(panel.ASIDE, entries[catalog + 1][0])
-        with patch.object(panel, "line") as said:
-            entries[catalog + 1][1]()
-        self.assertEqual("Images and videos for matched games", said.call_args.args[0])
+        self.assertEqual(["VPinMediaDB"], shown[shown.index("sub Last Checked") + 2:])
 
     async def test_sources_that_cannot_be_read_are_said_and_the_spreadsheet_stays(self) -> None:
         library = _library({}, VPINMEDIADB)

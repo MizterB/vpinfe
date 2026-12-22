@@ -24,13 +24,14 @@ from common.online import (
     arrivals,
     sources,
     sources_watch,
-    vpinmediadb,
     vps_releases,
     vpsdb_sync,
 )
 from common.online.sources import Listed, Offer, Source
+from extensions.vpinmediadb import catalog as vpinmediadb
 from manager.settings import settings
 from tests.support.library import TempTree
+from tests.support.vpinmediadb import SOURCE as VPINMEDIADB
 
 ID = "made_up"
 
@@ -57,6 +58,8 @@ class _Registered(TempTree):
         self.addCleanup(library_policy.reset_for_tests)
         sources.register(_made_up())
         self.addCleanup(sources.unregister, ID)
+        sources.register(VPINMEDIADB)
+        self.addCleanup(sources.unregister, VPINMEDIADB.id)
         self.client = TestClient(httpapi.create_api_app(), raise_server_exceptions=False)
 
     def listed(self) -> dict[str, Any]:

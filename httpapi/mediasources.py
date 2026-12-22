@@ -27,7 +27,7 @@ router = APIRouter(prefix="/media-sources", tags=["media-sources"])
 def _entry(source: sources.Source) -> dict:
     return {"id": source.id, "name": source.name, "url": source.url,
             "enabled": sources.enabled(source), "kinds": sorted(source.kinds),
-            "extension": source.extension, "key": source.key,
+            "extension": source.offered_by[0], "key": source.offered_by[1],
             "always_on": source.always_on, "versions": source.versions}
 
 

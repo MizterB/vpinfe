@@ -592,7 +592,7 @@ When you run VPinFE with the `--buildmeta` option it recursively scans your game
 
   Nothing else is stored for a file. Which media kind a file is, and which table it belongs to, are read off its name every time media resolves, so a stored copy could only agree or be wrong.
 
-  **`source` present means the catalog or a download; absent means yours.** The downloader hashes what is already on disk and compares it to the MD5 vpinmediadb publishes, so your own artwork is safe whether or not it has a `source`.
+  **`source` present means the catalog or a download; absent means yours.** The fill never replaces a file you chose, and the check for newer versions compares a placed file's hash to the one its source published, so your own artwork is safe whether or not it has a `source`.
 
 
 #### Upgrading from an earlier file
@@ -627,7 +627,7 @@ the `.info`.** Which schema a backup holds is read from its contents, not its na
 `schema` key means it is a 2.x file. Only the newest 2.x copy, the newest beta copy and the
 newest of any kind are kept.
 
-After that file is created it then attempts to download the media artwork for that game from [VPinMediaDB](https://github.com/superhac/vpinmediadb). All media images are stored in a `medias/` subfolder within each game's directory:
+After that file is created it then fills the media artwork the game has no file for, from the media sources in the order the library keeps them, [VPinMediaDB](https://github.com/superhac/vpinmediadb) being the one that comes with VPinFE. All media images are stored in a `medias/` subfolder within each game's directory:
 
 ```
 Table Folder Name (Manufacturer Year)/
@@ -664,15 +664,15 @@ Table Folder Name (Manufacturer Year)/
 
 ## Using Your Own Media (User Media)
 
-By default, `--buildmeta` downloads media artwork from [VPinMediaDB](https://github.com/superhac/vpinmediadb).
+By default, `--buildmeta` fills missing media artwork from the media sources, loading the extensions that supply them.
 
-**Your own artwork needs no protecting.** Before the downloader touches a file that already exists, it hashes it and compares that to the MD5 VPinMediaDB publishes. If they match it is demonstrably our file and stays managed. Anything else — your own artwork, or our file after you replaced it — is left alone. A file we cannot prove is ours is never overwritten, and VPinMediaDB having no hash for it counts as cannot prove.
+**Your own artwork needs no protecting.** A fill only ever adds a file where there is none, so nothing that already exists is touched, your own artwork included.
 
-So drop your artwork in and run `--buildmeta` as normal. Missing kinds get filled in from VPinMediaDB; yours stay put.
+So drop your artwork in and run `--buildmeta` as normal. Missing kinds get filled in from the sources; yours stay put.
 
 ### `--user-media` (With `--buildmeta`)
 
-A modifier for `--buildmeta` that skips VPinMediaDB downloads entirely. Use it when you are supplying the whole library yourself and would rather not wait on the network at all.
+A modifier for `--buildmeta` that downloads nothing from any source. Use it when you are supplying the whole library yourself and would rather not wait on the network at all.
 
 ```bash
 # Build metadata without fetching any media
@@ -684,7 +684,7 @@ python3 main.py --buildmeta --update-all --user-media
 
 ### `--claim-user-media` (Deprecated)
 
-Marked existing media as `"Source": "user"` so VPinMediaDB would not overwrite it. The downloader proves ownership by hash now, so there is nothing to mark. The flag still parses and does nothing; it will be removed in a later release.
+Marked existing media as `"Source": "user"` so a download would not overwrite it. A fill never replaces a file now, so there is nothing to mark. The flag still parses and does nothing; it will be removed in a later release.
 
 ## Mobile Transfer
 

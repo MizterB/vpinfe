@@ -139,7 +139,7 @@ Options that work on the library without starting VPinFE:
 | `--game NAME` | Only the one game folder `NAME`, with `--buildmeta`, `--upgrade-info` or `--restore-info` (`--table` still works) |
 | `--update-all` | With `--buildmeta`: read every game again |
 | `--no-media` | With `--buildmeta`: do not download images |
-| `--user-media` | With `--buildmeta`: download nothing from VPinMediaDB, and use only the media you supply |
+| `--user-media` | With `--buildmeta`: download nothing from any source, and use only the media you supply |
 | `--upgrade-info` | Upgrade every `.info` file to the current format, saving each one first.  This happens at startup; use it to finish an upgrade that was interrupted |
 | `--restore-info` | Restore the `.info` files saved before they were upgraded.  Your current ones are kept first |
 | `--listmissing` | List the games from VPS |

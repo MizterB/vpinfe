@@ -3131,8 +3131,9 @@ class WheelSetList(ApiModel):
 
 class MediaOffer(ApiModel):
     """One file a catalog will hand over. `size` is that source's own word for a
-    variant - "4k" against VPinMediaDB - and is empty for a source that publishes one
-    of a thing; only the source that produced it has to understand it again. `md5` is the
+    variant - "4k" against a catalog that files art by resolution - and is empty for a
+    source that publishes one of a thing; only the source that produced it has to understand
+    it again. `md5` is the
     hash of the file where the source publishes one, and empty where it does not."""
 
     source: str
@@ -3242,7 +3243,7 @@ class MediaFromFile(ApiModel):
 
 
 class CatalogOption(ApiModel):
-    """One file vpinmediadb publishes for a kind. `size` is "" for the kinds it
+    """One file a catalog publishes for a kind. `size` is "" for the kinds it
     carries at a single size, which is most of them."""
 
     size: str
@@ -3251,7 +3252,7 @@ class CatalogOption(ApiModel):
 
 
 class CatalogEntry(ApiModel):
-    """What vpinmediadb has for one VPS id, keyed by our media kinds. A kind it does
+    """What a catalog has for one VPS id, keyed by our media kinds. A kind it does
     not carry is absent rather than empty - there is no topper in the catalog at all,
     and offering an empty one would be a dead choice on a menu."""
 

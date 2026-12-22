@@ -17,7 +17,8 @@ from common.extensions import contract, host, reach, serving, store
 from common.extensions.context import ContractError, ExtensionSources
 from common.extensions.contract import Unavailable
 from common.i18n import t
-from common.online import sources, vpinmediadb
+from common.online import sources
+from extensions.vpinmediadb import catalog as vpinmediadb
 from tests.support.accepted import owner_accepts
 from tests.support.identity import IDENTITY
 from tests.support.served import client_for, games_client
