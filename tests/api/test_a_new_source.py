@@ -28,8 +28,7 @@ from common.online import (
     vpsdb_sync,
 )
 from common.online.sources import Listed, Offer, Source
-from extensions.vpinmediadb import catalog as vpinmediadb
-from manager.settings import settings
+from manager.settings import media_sources
 from tests.support.library import TempTree
 from tests.support.vpinmediadb import SOURCE as VPINMEDIADB
 
@@ -72,15 +71,17 @@ class TheApi(_Registered):
         self.assertEqual(
             {"id": ID, "name": "Made Up", "url": "https://example.invalid/", "enabled": True,
              "kinds": ["wheel"], "extension": "", "key": "", "always_on": False,
-             "versions": True},
+             "versions": True, "catalog": True, "status": "ready", "notice": ""},
             self.listed())
 
-    def test_the_spreadsheet_is_listed_first_and_has_no_switch(self) -> None:
+    def test_the_catalogs_are_listed_first_and_the_spreadsheet_has_no_switch(self) -> None:
         found = self.client.get("/media-sources").json()["sources"]
+        sheet = next(one for one in found if one["id"] == "vps")
 
-        self.assertEqual("vps", found[0]["id"])
-        self.assertTrue(found[0]["always_on"])
-        self.assertEqual([], found[0]["kinds"])
+        self.assertTrue(sheet["always_on"])
+        self.assertFalse(sheet["catalog"])
+        self.assertEqual([], sheet["kinds"])
+        self.assertLess(found.index(self.listed()), found.index(sheet))
 
     def test_it_is_asked_for_a_game(self) -> None:
         found = self.client.get("/media-sources/offers",
@@ -111,17 +112,15 @@ class TheApi(_Registered):
 
 
 class Settings(_Registered):
-    def test_settings_draws_a_switch_for_it_and_none_for_the_spreadsheet(self) -> None:
-        library = MagicMock()
-        library.media_sources.return_value = self.client.get("/media-sources").json()["sources"]
-        _note, _section, key, switches = settings.KIND_PAGES["media_sources"]
+    def test_settings_lists_it_in_order_and_leaves_the_spreadsheet_out(self) -> None:
+        found = self.client.get("/media-sources").json()["sources"]
 
-        named = switches(library)
+        block = media_sources.Sources(MagicMock(), found, {"hidden_sources": []})
 
-        self.assertEqual("hidden_sources", key)
-        self.assertEqual("Made Up", named[ID])
-        self.assertNotIn("vps", named)
-        self.assertIn("vpinmediadb", named)
+        ids = [one["id"] for one in block.ordered]
+        self.assertIn(ID, ids)
+        self.assertIn("vpinmediadb", ids)
+        self.assertNotIn("vps", ids)
 
 
 class TheWatch(_Registered):

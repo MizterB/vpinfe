@@ -195,6 +195,17 @@ class Rows(_Drawn):
                       _seen(shown))
         self.assertIn("wheel.png", _seen(shown))
 
+    async def test_a_source_that_needs_setup_is_one_line_with_a_link_to_set_it_up(self) -> None:
+        library = _library(BUILT_IN, dict(FILES, status="needs_setup"))
+
+        shown = await self.drawn(_slot(library))
+
+        self.assertIn(t("manager.mediasource.needs_setup", source_name="Example Files"),
+                      _seen(shown))
+        self.assertNotIn("Wheel A", _seen(shown))
+        self.assertNotIn(t("manager.mediasource.source_failed", source_name="Example Files"),
+                         _seen(shown))
+
     async def test_nothing_that_offers_the_kind_makes_no_call_at_all(self) -> None:
         library = _library(FILES)
 
