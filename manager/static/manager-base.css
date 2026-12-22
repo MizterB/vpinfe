@@ -2982,7 +2982,7 @@ body:has(.q-menu.manager-detailed) .q-tooltip.manager-menu-tip { display: none !
    argument for the settings pages, so it gets a class rather than ad-hoc utilities. */
 .manager-help {
   font-size: var(--fs-caption); color: var(--ink-3); line-height: 1.4;
-  white-space: pre-line;
+  white-space: pre-line; overflow-wrap: anywhere;
 }
 /* A line with more to say than it shows ends in a mark, which opens what the line's
    hover shows. The padding is the target, taken back out of the line's height. */
@@ -5317,7 +5317,7 @@ svg.manager-cell-noart {
   .manager-fact-aside, .manager-binding-aside { grid-column: 1; }
 }
 /* The same stacking for a panel narrowed by its splitter or a phone: the panel is a container
-   but not the named one above, which is only Settings' box. Keep the two bodies identical. */
+   but not the named one above, which is only Settings' box. The first two rules repeat it. */
 @container (max-width: 419px) {
   .manager-facts, .manager-facts.manager-bindings { grid-template-columns: minmax(0, 1fr); }
   /* The two :has selectors repeat the ones that span a label over its control and its
@@ -5331,6 +5331,8 @@ svg.manager-cell-noart {
     padding-block: 4px 0; margin-bottom: -4px;
   }
   .manager-fact-aside, .manager-binding-aside { grid-column: 1; }
+  /* A word and its chip or button each keep their own width instead of one being cut to "dev...". */
+  .manager-fact-edit:has(> .manager-tier, > .q-btn--rectangle) { flex-wrap: wrap; }
 }
 
 .manager-bar { height: 6px; border-radius: 3px; background: var(--bar-track); }
