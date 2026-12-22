@@ -458,7 +458,8 @@ def place_backglass_picture(game_id: str, body: models.MediaFromFile) -> models.
              dependencies=[requires(scopes.GAMES_WRITE), requires(scopes.VPS_READ)])
 def fetch_media(game_id: str, kind: str, body: models.MediaFetch) -> models.MediaWritten:
     return models.MediaWritten(**media_ops.fetch_file(
-        game_id, kind, body.table, body.source, body.vps_id, body.size, body.index_key))
+        game_id, kind, body.table, body.source, body.vps_id, body.size, body.index_key,
+        body.version))
 
 
 @router.get("/{game_id}/media/{kind}/detail", summary="One shared slot, in detail",

@@ -1001,7 +1001,8 @@ class _Slot(_OnlineTab, _OneFile):
         try:
             await run.io_bound(self.library.fetch_media, self.game_id, self.destination,
                                self.kind, offer["source"], vps_id,
-                               str(offer.get("size") or ""), str(offer.get("index_key") or ""))
+                               str(offer.get("size") or ""), str(offer.get("index_key") or ""),
+                               str(offer.get("version") or ""))
         except Exception as exc:
             ui.notify(t("manager.mediasource.fetch_failed"), caption=why(exc),
                       type="negative")

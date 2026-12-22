@@ -509,8 +509,9 @@ class Library:
         return self._client.search_vps(query, limit)
 
     def fetch_media(self, game_id: str, table_id: str | None, kind: str, source: str,
-                    vps_id: str, size: str = "", index_key: str = "") -> dict:
-        asked = (index_key,) if index_key else ()
+                    vps_id: str, size: str = "", index_key: str = "",
+                    version: str = "") -> dict:
+        asked = (index_key, version) if version else (index_key,) if index_key else ()
         result = self._client.fetch_media(game_id, table_id or "", kind, source,
                                           vps_id, size, *asked)
         self.forget_media(game_id)

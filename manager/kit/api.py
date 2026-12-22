@@ -1135,12 +1135,14 @@ class ApiClient:
                     .get("results") or [])
 
     def fetch_media(self, game_id: str, table_id: str, kind: str, source: str,
-                    vps_id: str, size: str = "", index_key: str = "") -> dict:
+                    vps_id: str, size: str = "", index_key: str = "",
+                    version: str = "") -> dict:
         """Pull a catalog's media into the slot. The API resolves the link itself, or the
         file the source offers under `index_key`: a key, never a path."""
         return self._post(f"/games/{game_id}/media/{kind}/fetch",
                           {"source": source, "vps_id": vps_id, "size": size,
-                           "table": table_id or "", "index_key": index_key})
+                           "table": table_id or "", "index_key": index_key,
+                           "version": version})
 
     def folder_file_url(self, source: str, key: str) -> str:
         """Where the browser fetches a file of a source that reads this device's folders, to

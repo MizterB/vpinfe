@@ -65,16 +65,25 @@ VPinFE matches each game to its [VPS](https://virtualpinballspreadsheet.github.i
 
 ### Media
 
-VPinFE downloads media for your games from [VPinMediaDB](https://github.com/superhac/vpinmediadb) and never replaces media you chose.  Once you enter its key, [vpxmedia](https://media.vpinplay.com) is offered beside it when you add or replace a file.
+VPinFE fills the media your games are missing from the sources listed at the top of **Settings > Library > Media**, in the order shown, and never replaces media you chose.  A game takes each file from the first source that has it.  Drag a source to move it, or use its menu to move it up or down, and use its switch to turn it off.
+
+- [VPinMediaDB](https://github.com/superhac/vpinmediadb) supplies pictures and videos.  It comes with VPinFE and is on from the first run.
+- [vpxmedia](https://media.vpinplay.com) supplies wheels, logos, flyers, sounds and more.  It comes with VPinFE and waits for a key: paste yours in Setup, or later on its page, which **Set Up** on its row opens.  Once it has one it is turned on and put first.  **Review on vpxmedia**, on the same page, lists your tables to the site so you can choose what to take there, and takes only what you chose.
+- **Your Folders** reads folders you already have, in the Popper, PinballX or PinballY layout or plain files named for the game.  Add them on its page, which **Set Up** (then **Folders**) on its row opens.  VPinFE only reads them: a file is copied into the game, and your folders are never changed.
+
+Each source's row has **Fill Them Now**, which downloads what that source has for the games that are missing it, as one job with one **Undo**.  A source that is not ready says why on its row: **Needs Setup**, **Can't Reach** or **Folder Not Found**.
 
 - **New games** have their missing media downloaded as soon as they are matched.  The switch is **Get Media for New Games**, under **Settings > Library > Automatic**.
-- **Newer versions** are listed, never applied on their own.  When VPinMediaDB replaces a file, the copy VPinFE downloaded for you is listed under **Updates for Your Games** on **Discovery**, and you choose whether to take it.  Media you added or changed is never touched.
+- **Newer versions** are listed, never applied on their own.  When a source has a newer version of a file it placed, the file is listed under **Updates for Your Games** on **Discovery**, and you choose whether to take it, one game at a time with **Update** or all at once with **Update All**.  Media you added or changed is never touched.
+- **Undo** is on a finished fill or update in **Jobs**.  It removes the files the job added and puts back the files it replaced from **Backups**, leaving any file that has changed since.
 - **Download Missing Media...** fills the gaps whenever you ask, in the kinds you pick.  It is in a game's **Media** section and in the **Games** and **Media** bulk menus.  On the **Overview**, **Download Media** is beside a missing playfield or backglass.
 - **Record Media...** plays the table and records its own screens into its media: the playfield, backglass and DMD as videos and images, and its sound if you select Table Audio.  It is in a game's or a table's **Media** section, and **Record** beside a slot's **Add** or **Replace** records just that one, for you to review before it is used.  It fills empty slots unless you choose to replace files, asks before replacing any, keeps each file it replaces in **Backups**, and can keep each recording for you to review before it is used.  Its settings are under **Settings > Hardware > Recording**.
 
 Only the kinds your library collects are downloaded, and the playfield is downloaded in the variant and resolution you set.  Both are under **Settings > Library > Media**.
 
 The image beside a game, table or collection's name in the Manager's lists is **Art in Lists**, under **Settings > VPinFE > Manager**.  It is the wheel unless you pick the backglass, the playfield, the logo or none, and it offers only the kinds your library collects.  A game or table shows the art the frontend shows for it, and its icon where it has none.  A collection shows its own picture whichever kind you pick.
+
+VPinFE works beside other tools that fill the same folders, such as vpxmedia-sync, VPinOS's VPXMedia, another frontend, or your own copying.  It never replaces or removes a file another tool put there, and a file it placed that another tool changed is left as it is.
 
 To supply all your media yourself, build with `--user-media` (see [Technical Details](technical-details.md#using-your-own-media-user-media)).
 

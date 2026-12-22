@@ -201,6 +201,20 @@ def _pause(waiting: Waiting, reporter: JobReporter | None, proceed: Callable[[],
     return proceed()
 
 
+
+def _chosen(offers: list[Any], size: str) -> Any:
+    """The file a fill takes of one source's offers: the one at the size asked for, else the
+    source's own first choice, else the first listed."""
+    return (next((one for one in offers if size and one.size == size), None)
+            or next((one for one in offers if one.main), offers[0]))
+
+
+def _fits(kind: str) -> Callable[[Any], bool]:
+    """Whether a fill may take an offer: a folder file over the family's size ceiling is
+    passed over, and a slot then passes down to the next source."""
+    ceiling = CEILINGS.get(media_family(kind), CEILINGS["video"])
+    return lambda one: not (one.index_key and one.length > ceiling)
+
 def _fetch(game_id: str, kind: str, vps_id: str, size: str, game: Any = None,
            ) -> bool | None | Waiting:
     """Put the file of the first source in order that has one in the slot. False when no
@@ -211,16 +225,15 @@ def _fetch(game_id: str, kind: str, vps_id: str, size: str, game: Any = None,
     from common.games import media_journal, media_places
     from common.online import offer_files, sources
 
+    fits = _fits(kind)
     found, held = sources.first_offers(kind, vps_id, sources.filling_ids(),
-                                       who={"game_id": game_id}, automatic=True)
+                                       who={"game_id": game_id}, usable=fits, automatic=True)
     if held is not None:
         return Waiting(held.name, held.id)
-    ceiling = CEILINGS.get(media_family(kind), CEILINGS["video"])
-    offers = [one for one in found if one.fillable
-              and not (one.index_key and one.length > ceiling)]
+    offers = [one for one in found if one.fillable and fits(one)]
     if not offers:
         return False
-    offer = next((one for one in offers if one.size == size), offers[0])
+    offer = _chosen(offers, size)
     caller = jobs.current()
     pressed = caller is not None and caller.started_by.get("by") == jobs.BY_PERSON
     if not pressed and media_journal.passed_over(game_id, kind, offer.source, offer.ident):
@@ -452,7 +465,8 @@ def plan(game_ids: Iterable[str] | None = None) -> dict[str, Any]:
                 local[kind] += 1
                 continue
             if (vps_id or by_name) and live and sources.first_offers(
-                    kind, vps_id, sources.filling_ids(), who={"game_id": game_id})[0]:
+                    kind, vps_id, sources.filling_ids(), who={"game_id": game_id},
+                    usable=_fits(kind))[0]:
                 available[kind] += 1
     return {"games": len(scope), "unmatched": unmatched,
             "sources": [source.name for source in enabled],
@@ -504,13 +518,14 @@ def _offered() -> dict[str, dict[str, _Gap]]:
             if not vps_id and not by_name:
                 continue
             offers, _ = sources.first_offers(row["kind"], vps_id, sources.filling_ids(),
-                                             who={"game_id": row["game_id"]})
-            if offers := [one for one in offers if one.fillable]:
-                size = _size(row["kind"], media)
+                                             who={"game_id": row["game_id"]},
+                                             usable=_fits(row["kind"]))
+            fits = _fits(row["kind"])
+            if offers := [one for one in offers if one.fillable and fits(one)]:
                 first = sources.of_first(offers)
                 out.setdefault(row["kind"], {})[row["game_id"]] = _Gap(
                     vps_id, len(offers), str(row.get("game") or ""),
-                    next((one for one in first if one.size == size), first[0]))
+                    _chosen(first, _size(row["kind"], media)))
     return out
 
 
@@ -547,15 +562,11 @@ def offered_games() -> dict[str, list[str]]:
 def offered_by_source() -> dict[str, list[tuple[str, str]]]:
     """`_offered` by the source whose file filling the slot would take: source id to the
     (game id, kind) slots it fills, in the order the games are held. Makes no request.
-    A slot the game's own file fills, and a folder file over the size a fill takes, are not
-    counted, since the fill passes both over."""
+    A slot the game's own file fills is not counted, since the fill passes it over."""
     out: dict[str, list[tuple[str, str]]] = {}
     for kind, games in _offered().items():
-        ceiling = CEILINGS.get(media_family(kind), CEILINGS["video"])
         for game_id, gap in games.items():
             if kind in _LOCAL and _LOCAL[kind][0](game_id):
-                continue
-            if gap.offer.index_key and gap.offer.length > ceiling:
                 continue
             out.setdefault(gap.offer.source, []).append((game_id, kind))
     return out
@@ -830,7 +841,7 @@ def _stale(game_id: str, game: Any, vps_id: str, wanted: set[str],
         if found or file_md5(game_dir / path) != held:
             continue
         size = _size(kind, media)
-        take = (next((one for one in mine if one.size == size), None)
+        take = (next((one for one in mine if size and one.size == size), None)
                 or next((one for one in mine if one.main), mine[0]))
         look.stale.append(Stale(
             kind, path, str(row.get("game") or ""), host, held, take,
@@ -861,7 +872,7 @@ def _art_scope(config: ConfigStore) -> tuple[tuple[str, ...], set[str], MediaCon
     for one in sources.all_sources():
         if one.id in checked and one.refresh is not None:
             try:
-                one.refresh(config)
+                sources.refresh_source(one, config)
             except Exception:  # noqa: BLE001 - a list that cannot be read stays as held
                 logger.warning("Could not bring %s up to date", one.name, exc_info=True)
     live = tuple(one for one in _reachable() if one in checked)

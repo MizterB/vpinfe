@@ -1166,6 +1166,8 @@ body::before {
 .manager-dialog--wide.q-card { width: min(var(--dialog-wide), 94vw); }
 .manager-dialog--large.q-card { width: min(var(--dialog-large), 94vw); }
 .manager-dialog--tall.q-card { height: var(--dialog-tall); display: flex; flex-direction: column; }
+/* A step that asks nothing is a sentence and a button, not a list to scroll. */
+.manager-dialog--tall.q-card:has(.manager-wizard--short) { height: auto; }
 .manager-dialog--full.q-card {
   width: 100%; height: 100%; max-height: none; border-radius: 0;
   display: flex; flex-direction: column;
@@ -3429,7 +3431,8 @@ body.manager-dragging-rows .q-drawer--mini .manager-rail-drops {
 .manager-waiting-row > .manager-fact-edit:has(.q-toggle) { flex: 0 1 auto; }
 .manager-waiting-row > .manager-tier { flex: none; }
 /* Quasar draws a refusal below the field without making room for it. */
-.manager-waiting-row:has(.q-field--error) { margin-bottom: 16px; }
+.manager-waiting-row:has(.q-field--error),
+.manager-facts > :has(.q-field--error) { margin-bottom: 16px; }
 .manager-waiting-row .q-field__bottom { white-space: nowrap; }
 /* Text, a path, a list: the whole measure, because a value that truncates is unreadable
    and these are the ones that run long. */

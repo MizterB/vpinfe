@@ -456,17 +456,16 @@ def _write(job: jobs.Job, waiting: list[_Waiting], answers: dict[int, dict[str, 
         label = game_label(game) if game is not None else game_id
         done: list[str] = []
         left: list[str] = []
-        try:
-            outcomes = media_places.apply(game_id, [one.place for one in rows])
-        except Exception as exc:  # noqa: BLE001 - recorded on the game, the rest go on
-            logger.warning("Sync: could not write to a game: %s", exc)
-            for one in rows:
-                answers[one.number] = _result(one.item, FAILED, "write")
-            job.add_item("game", label, id=game_id, state=jobs.ITEM_FAILED,
-                         error=jobs.failure_of(exc))
-            continue
-        for one, outcome in zip(rows, outcomes, strict=True):
+        for one in rows:
             word = words.get(one.place.kind, one.place.kind)
+            try:
+                outcome = media_places.apply(game_id, [one.place])[0]
+            except Exception as exc:  # noqa: BLE001 - recorded on the game, the rest go on
+                logger.warning("Sync: could not write to a game: %s", exc)
+                answers[one.number] = _result(one.item, FAILED, "write")
+                job.add_item("game", label, id=game_id, state=jobs.ITEM_FAILED,
+                             error=jobs.failure_of(exc))
+                continue
             if outcome.skipped:
                 answers[one.number] = _result(one.item, SKIPPED, outcome.skipped)
                 left.append(word)

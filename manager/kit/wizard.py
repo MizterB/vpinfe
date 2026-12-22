@@ -876,6 +876,12 @@ async def open_dialog(*, label: str, calls: Calls, under: str, mark: bool = Fals
                 elif forward and gate:
                     forward[0].set_enabled(bool(gate(walk.values)))
             welcome = _greeting(found, scroll, crest, mark)
+            asks_nothing = not any(found.get(k) for k in (
+                "fields", "summary", "acts", "draw", "before", "after", "notes", "steps"))
+            if asks_nothing:
+                scroll.classes(add="manager-wizard--short")
+            else:
+                scroll.classes(remove="manager-wizard--short")
             if found.get("steps"):
                 with track:
                     _step_row(list(found["steps"]), current_key, _goto)

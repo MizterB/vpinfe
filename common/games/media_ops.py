@@ -452,7 +452,7 @@ def place_upload(game_id: str, kind: str, table_id: str, staged: Path,
 
 
 def fetch_file(game_id: str, kind: str, table_id: str, source: str, vps_id: str,
-               size: str, index_key: str = "") -> dict:
+               size: str, index_key: str = "", version: str = "") -> dict:
     """Download what an online catalog publishes and put it in the slot.
 
     A source and an id, never a URL: the only links this follows are ones a source produced
@@ -461,14 +461,15 @@ def fetch_file(game_id: str, kind: str, table_id: str, source: str, vps_id: str,
     matcher got wrong, is exactly when the art has to come from another entry.
 
     A file in a person's own folders is named by `index_key`, never by a path: the source is
-    asked what it offers this game, and only a key it offers now is copied.
+    asked what it offers this game, and only a key it offers now is copied. A source that
+    offers several files under one size is told which by `version`.
     """
     import tempfile
 
     from common.online import offer_files, sources
 
     offer = sources.url_for(source, kind, vps_id, size, sources.enabled_ids(),
-                            who={"game_id": game_id}, index_key=index_key)
+                            who={"game_id": game_id}, index_key=index_key, version=version)
     held = sources.get(source)
     if offer is None or not (offer.url or offer.index_key) or held is None:
         raise service_errors.NotFoundError(
@@ -480,8 +481,10 @@ def fetch_file(game_id: str, kind: str, table_id: str, source: str, vps_id: str,
         except Exception as exc:
             raise service_errors.UnavailableError(why(exc)) from exc
         # Without the hash of the bytes written this art reads as hand-placed later.
+        alternate = sources.is_alternate(
+            offer, sources.offers(kind, vps_id, (source,), who={"game_id": game_id}))
         return place_file(game_id, kind, table_id, staged, offer.source, done.md5,
-                          version=offer.ident)
+                          version=offer.ident, alternate=alternate)
 
 
 def move_page(game_id: str, kind: str, table_id: str, page: int, to: int) -> dict:

@@ -3279,13 +3279,15 @@ class MediaFetch(ApiModel):
 
     No URL and no path. Only links a source produced for that id and kind are followed, and
     only a file in a person's folders that the source offers under `index_key` now, so a
-    caller can never point it at a host or a file of their choosing."""
+    caller can never point it at a host or a file of their choosing. `version` names which
+    of several files a source offers under one size."""
 
     source: str
     vps_id: str = ""
     size: str = ""
     table: str = ""
     index_key: str = ""
+    version: str = ""
 
 
 class MediaList(ApiModel):

@@ -434,6 +434,15 @@ def _drop_answers(*, source_id: str = "", vps_id: str | None = None,
             _answers.pop(key, None)
 
 
+def refresh_source(source: Source, config: ConfigStore) -> bool:
+    """Bring a source's own list up to date. True when it changed, which also drops what the
+    source said before, so no ask answers from the list it replaced."""
+    changed = bool(source.refresh(config)) if source.refresh else False
+    if changed:
+        _drop_answers(source_id=source.id)
+    return changed
+
+
 def game_changed(game_id: str, vps_id: str = "") -> None:
     """The media a game holds has changed, so what a source said it lacks is asked again.
     Asks made by a VPS id alone are dropped too, where it is given."""
@@ -813,6 +822,7 @@ def answer_for(source: Source, kind: str, who: Mapping[str, Any], *,
 
 def first_offers(kind: str, vps_id: str, enabled_ids: tuple[str, ...] | None = None, *,
                  who: Mapping[str, Any] | None = None,
+                 usable: Callable[[Offer], bool] | None = None,
                  automatic: bool = False) -> tuple[list[Offer], Source | None]:
     """The offers of the first catalog in order that has a file for this kind, and the
     catalog that could not be asked where one above the answer could not.
@@ -820,14 +830,15 @@ def first_offers(kind: str, vps_id: str, enabled_ids: tuple[str, ...] | None = N
     A catalog with none passes the slot down. One that could not be asked holds it: the
     walk stops there and nothing lower is asked, so a lower source never fills what a higher
     one may yet have. With no VPS id only a source that answers by the game's own name is
-    asked."""
+    asked. A file `usable` refuses is not one: the slot passes down past a source whose only
+    files are such."""
     for source in catalogs(enabled_ids):
         if not vps_id and not source.by_name:
             continue
         reply = reply_for(source, kind, {**(who or {}), "vps_id": vps_id}, automatic=automatic)
         if reply is None:
             return [], source
-        if any(one.fillable for one in reply):
+        if any(one.fillable and (usable is None or usable(one)) for one in reply):
             return reply, None
     return [], None
 
@@ -855,17 +866,20 @@ def offers(kind: str, vps_id: str, enabled_ids: tuple[str, ...] | None = None, *
 
 def url_for(source_id: str, kind: str, vps_id: str, size: str = "",
             enabled_ids: tuple[str, ...] | None = None, *,
-            who: Mapping[str, Any] | None = None, index_key: str = "") -> Offer | None:
+            who: Mapping[str, Any] | None = None, index_key: str = "",
+            version: str = "") -> Offer | None:
     """The offer a named catalog publishes, or None. The only way a URL is produced. Only
     that catalog is asked. With `index_key`, only the offer carrying that key, so a key the
-    source no longer offers for this game finds nothing."""
+    source no longer offers for this game finds nothing. With `version`, only the offer
+    holding that id, since a source may publish several files under one size. Of several
+    that fit, the source's own first choice."""
     if enabled_ids is not None and source_id.lower() not in {one.lower() for one in enabled_ids}:
         return None
-    for offer in offers(kind, vps_id, (source_id,), who=who):
-        if offer.source == source_id and (not size or offer.size == size) \
-                and offer.index_key == index_key:
-            return offer
-    return None
+    found = [offer for offer in offers(kind, vps_id, (source_id,), who=who)
+             if offer.source == source_id and (not size or offer.size == size)
+             and offer.index_key == index_key
+             and (not version or offer.ident.lower() == version.lower())]
+    return next((one for one in found if one.main), found[0] if found else None)
 
 
 def put_first(source_id: str) -> None:
