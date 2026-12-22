@@ -5094,6 +5094,8 @@ svg.manager-cell-noart {
    reason. Being above it is also what lets the open region *dim* the grid rather than
    sit behind it: what shows through there is now the work region's own alpha. */
 .manager-workbench { container-type: inline-size; position: relative; z-index: 1; }
+/* The stacked labels below answer to a container of this name, which a panel is only on a phone. */
+@media (max-width: 520px) { .manager-workbench { container-name: manager-sections; } }
 
 /* The splitter measures in pixels, so shrinking the window used to come entirely out
    of the list: the workbench held its width and the list was left with a Name column
