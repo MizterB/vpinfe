@@ -28,6 +28,7 @@ from common.online import (
     vpsdb_sync,
 )
 from common.online.sources import Listed, Offer, Source
+from extensions.vpinmediadb import catalog as vpinmediadb
 from manager.settings import media_sources
 from tests.support.library import TempTree
 from tests.support.vpinmediadb import SOURCE as VPINMEDIADB
