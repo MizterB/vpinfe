@@ -5094,8 +5094,6 @@ svg.manager-cell-noart {
    reason. Being above it is also what lets the open region *dim* the grid rather than
    sit behind it: what shows through there is now the work region's own alpha. */
 .manager-workbench { container-type: inline-size; position: relative; z-index: 1; }
-/* The stacked labels below answer to a container of this name, which a panel is only on a phone. */
-@media (max-width: 520px) { .manager-workbench { container-name: manager-sections; } }
 
 /* The splitter measures in pixels, so shrinking the window used to come entirely out
    of the list: the workbench held its width and the list was left with a Name column
@@ -5305,6 +5303,22 @@ svg.manager-cell-noart {
    is too narrow for a label and a value side by side: a value that cannot shrink below its
    own width ran off the edge. The label goes over its value instead. */
 @container manager-sections (max-width: 659px) {
+  .manager-facts, .manager-facts.manager-bindings { grid-template-columns: minmax(0, 1fr); }
+  /* The two :has selectors repeat the ones that span a label over its control and its
+     aside, so this outranks them by coming later at equal weight. */
+  .manager-fact-label,
+  .manager-fact-label:has(+ :is(.manager-field-line, .manager-field-row)
+                          + .manager-fact-aside:not(.hidden)),
+  .manager-fact-label:has(+ :is(.manager-field-line, .manager-field-row)
+                          + .manager-fact-aside.hidden + .manager-fact-aside:not(.hidden)) {
+    grid-row: auto; align-self: start;
+    padding-block: 4px 0; margin-bottom: -4px;
+  }
+  .manager-fact-aside, .manager-binding-aside { grid-column: 1; }
+}
+/* The same stacking for a panel narrowed by its splitter or a phone: the panel is a container
+   but not the named one above, which is only Settings' box. Keep the two bodies identical. */
+@container (max-width: 419px) {
   .manager-facts, .manager-facts.manager-bindings { grid-template-columns: minmax(0, 1fr); }
   /* The two :has selectors repeat the ones that span a label over its control and its
      aside, so this outranks them by coming later at equal weight. */
