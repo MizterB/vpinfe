@@ -69,6 +69,10 @@ REPOSITORY = re.compile(r"^https://[^\s/{}@?#\\]+/([^\s/{}]+)/([^\s/{}]+?)(\.git
 LONGEST_AUTHOR = 60
 LONGEST_VERSION = 40
 LONGEST_ADDRESS = 300
+# `about` says in one line what the thing the extension connects to is; `about_site` is where
+# that thing is on the web.
+MOST_ABOUT_WORDS = 12
+LONGEST_ABOUT = 160
 # The image files a manifest picture may be, as `pictures.py` reads them.
 PICTURE_SUFFIXES = (".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp")
 
@@ -213,6 +217,10 @@ class Manifest:
     play: tuple[str, ...] = ()
     # Where it is described, when that is not the repository. Empty is not shown apart.
     home: str = ""
+    # What the service or collection it connects to is, in a line, and its website. Neither is
+    # a description of the extension. Empty is not shown.
+    about: str = ""
+    about_site: str = ""
     # A path inside its own folder to an image drawn in the header of its page.
     picture: str = ""
     # Dependencies it needs from PyPI, every one as `name==version`, the name normalized.
@@ -246,6 +254,8 @@ class Manifest:
             "play": list(self.play),
             "author": self.author,
             "home": self.home,
+            "about": self.about,
+            "about_site": self.about_site,
             "source": self.source,
             "picture": self.picture,
             "dependencies": list(self.dependencies),
@@ -373,6 +383,17 @@ def parse(raw: Any) -> Manifest:
             WEB_ADDRESS.match(home) and len(home) <= LONGEST_ADDRESS and _plain(home)):
         raise ManifestError("extension.reason.manifest_bad_home")
 
+    about = _text(raw.get("about"))
+    if raw.get("about") is not None and not (
+            about and len(about.split()) <= MOST_ABOUT_WORDS and len(about) <= LONGEST_ABOUT
+            and _plain(about)):
+        raise ManifestError("extension.reason.manifest_bad_about")
+    about_site = _text(raw.get("about_site"))
+    if raw.get("about_site") is not None and not (
+            WEB_ADDRESS.match(about_site) and len(about_site) <= LONGEST_ADDRESS
+            and _plain(about_site)):
+        raise ManifestError("extension.reason.manifest_bad_site")
+
     source = _text(raw.get("source"))
     if not (REPOSITORY.match(source) and len(source) <= LONGEST_ADDRESS and _plain(source)):
         raise ManifestError("extension.reason.manifest_bad_source")
@@ -385,6 +406,8 @@ def parse(raw: Any) -> Manifest:
         requires_platform=abi,
         author=author.strip(),
         home=home,
+        about=about,
+        about_site=about_site,
         source=source,
         picture=_picture_path(raw.get("picture")),
         dependencies=_dependencies(raw.get("dependencies")),

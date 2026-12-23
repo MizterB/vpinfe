@@ -80,11 +80,10 @@ def _media_fill(result: Any) -> str:
 
 
 def _media_synced(result: Any) -> str:
-    if not isinstance(result, dict) or "updated" not in result:
+    if not isinstance(result, dict) or "added" not in result:
         return ""
     return t("said.job_media_synced", count=int(result.get("games") or 0),
-             updated=int(result["updated"]), skipped=int(result.get("skipped") or 0),
-             failed=int(result.get("failed") or 0))
+             added=int(result["added"]), replaced=int(result.get("replaced") or 0))
 
 
 def _media_look(result: Any) -> str:

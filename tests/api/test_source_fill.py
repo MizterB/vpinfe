@@ -15,6 +15,11 @@ from common.online.sources import Offer
 from common.runtime import jobs
 from tests.support.vpinmediadb import SOURCE as VPINMEDIADB
 
+_WHOLE = {"games": 5, "unmatched": 1, "sources": [], "unreachable": [],
+          "kinds": [{"kind": "backglass", "missing": 4, "available": 1, "local": 0},
+                    {"kind": "wheel", "missing": 5, "available": 2, "local": 0},
+                    {"kind": "dmd", "missing": 3, "available": 0, "local": 0}]}
+
 
 def _gap(source: str) -> media_fill._Gap:
     offer = Offer(source=source, url="https://example.invalid/a.png", name="a.png", kind="wheel")
@@ -50,14 +55,50 @@ class FillFromASourceTests(unittest.TestCase):
                    "backglass": {"g1": _gap("vpxmedia")}}
         with patch("common.games.media_fill._offered", return_value=offered), \
                 patch("common.games.media_fill._locked", return_value={}), \
+                patch("common.games.media_fill.plan", return_value=_WHOLE), \
                 patch("common.games.media_fill._fill_games") as filled:
             plan = self.client.get("/media-sources/vpxmedia/fill")
             nothing = self.client.get("/media-sources/other/fill")
 
-        self.assertEqual(plan.json(), {"games": 2, "files": 3, "kinds": [
-            {"kind": "backglass", "games": 1}, {"kind": "wheel", "games": 2}]})
-        self.assertEqual(nothing.json(), {"games": 0, "files": 0, "kinds": []})
+        self.assertEqual(plan.json(), {"games": 5, "files": 3, "unmatched": 1, "kinds": [
+            {"kind": "backglass", "missing": 4, "available": 1},
+            {"kind": "wheel", "missing": 5, "available": 2}]})
+        self.assertEqual(nothing.json()["files"], 0)
         filled.assert_not_called()
+
+    def test_the_plan_lists_only_the_kinds_the_source_gives(self) -> None:
+        offered = {"wheel": {"g1": _gap(VPINMEDIADB.id)}}
+        with patch("common.games.media_fill._offered", return_value=offered), \
+                patch("common.games.media_fill._reachable", return_value=(VPINMEDIADB.id,)), \
+                patch("common.games.media_fill._locked", return_value={}), \
+                patch("common.games.media_fill.plan", return_value=_WHOLE):
+            plan = media_fill.plan_for_source(VPINMEDIADB.id)
+
+        got = {one["kind"]: one["available"] for one in plan["kinds"]}
+        self.assertEqual(got["wheel"], 1)
+        self.assertEqual(got.get("backglass", 0), 0)
+        self.assertLessEqual(set(got), set(VPINMEDIADB.kinds))
+
+    def test_a_source_that_matches_by_name_has_no_unmatched_games(self) -> None:
+        offered = {"wheel": {"g1": _gap(VPINMEDIADB.id)}}
+        with patch("common.games.media_fill._offered", return_value=offered), \
+                patch("common.games.media_fill._locked", return_value={}), \
+                patch("common.games.media_fill.plan", return_value=_WHOLE):
+            plan = media_fill.plan_for_source(VPINMEDIADB.id)
+
+        self.assertEqual(plan["unmatched"], 0 if VPINMEDIADB.by_name else 1)
+
+    def test_only_the_kinds_asked_for_are_filled(self) -> None:
+        offered = {"wheel": {"g1": _gap("vpxmedia")}, "backglass": {"g1": _gap("vpxmedia")}}
+        with patch("common.games.media_fill._offered", return_value=offered), \
+                patch("common.games.media_fill._fill_games", return_value={}) as filled:
+            response = self.client.post("/media-sources/vpxmedia/fill",
+                                        json={"kinds": ["backglass"]})
+            job = jobs.get(response.json()["id"])
+            while job is not None and job.state == jobs.RUNNING:
+                time.sleep(0.01)
+
+        self.assertEqual(filled.call_args.args[0], [("g1", self.game, {"backglass"})])
 
     def test_a_game_the_fill_would_skip_is_not_counted(self) -> None:
         offered = {"wheel": {"g1": _gap("vpxmedia"), "g2": _gap("vpxmedia")}}
@@ -66,7 +107,7 @@ class FillFromASourceTests(unittest.TestCase):
                       return_value={id(self.game): "read-only"}):
             plan = self.client.get("/media-sources/vpxmedia/fill")
 
-        self.assertEqual(plan.json()["games"], 1)
+        self.assertEqual(plan.json()["files"], 1)
 
     def test_a_source_with_nothing_to_give_is_refused_rather_than_filling_everything(self) -> None:
         with patch("common.games.media_fill._offered", return_value={}), \

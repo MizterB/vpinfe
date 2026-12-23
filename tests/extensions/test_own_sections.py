@@ -30,7 +30,7 @@ ANSWER: dict[str, Any] = {
 
 def fresh_state() -> None:
     STATE.clear()
-    STATE.update(saved=[], answer=ANSWER, raises=None)
+    STATE.update(saved=[], answer=ANSWER, raises=None, acted=[], said=None)
 
 
 def sectioned(ctx: Any) -> None:
@@ -42,7 +42,12 @@ def sectioned(ctx: Any) -> None:
             raise STATE["raises"]
         STATE["saved"].append(dict(changes))
 
-    ctx.ui.section("week", read, title="This week", save=save)
+    def press() -> Any:
+        STATE["acted"].append("press")
+        return STATE["said"]
+
+    ctx.ui.section("week", read, title="This week", save=save,
+                   acts={"press": press, "other": press})
     ctx.ui.panel(area="community")
 
 
@@ -118,6 +123,16 @@ class Declaring(unittest.TestCase):
         with self.assertRaisesRegex(contract.ContractError, "'add'.*'missing'"):
             check_references(ui)
 
+    def test_a_dialog_with_no_line_is_for_an_act_and_takes_no_place(self) -> None:
+        ui = self.ui()
+        ui.action("first", _Dialog(), hidden=True)
+
+        self.assertIs(ui.actions[0]["hidden"], True)
+        for place in ({"section": "week"}, {"menu": "game"}, {"add": ("games",)}):
+            with self.subTest(place=place), self.assertRaisesRegex(
+                    contract.ContractError, "with no line"):
+                self.ui().action("two", _Dialog(), hidden=True, **place)
+
 
 class Served(unittest.TestCase):
     capabilities = ["ui:mount"]
@@ -161,6 +176,123 @@ class Reading(Served):
         self.assertEqual(response.json()["error"]["message"],
                          t("error.extensions.no_section", display=self.record.display_name,
                            key="other"))
+
+
+HELD: dict[str, Any] = {
+    "busy": True,
+    "facts": [{"label": "Last sync", "value": "Downloading 4 of 15", "act": {
+        "key": "press", "label": "Sync Now"}, "lines": [
+            {"kind": "link", "text": "Sync with VPXMedia", "job": "job1"},
+            {"kind": "chip", "text": "Failed", "tier": "bad", "reason": "No key",
+             "act": {"key": "other", "label": "Enter a Key"}},
+            {"kind": "bar", "text": "4 of 15", "value": 0.25},
+            {"kind": "text", "text": "Replaces nothing"}]}],
+    "groups": [{"title": "Sync", "fields": [
+        {"key": "note", "type": "string", "label": "Note", "value": ""}],
+                "facts": [{"label": "Plays", "value": "4"}]}]}
+
+
+class Holding(Served):
+    def test_a_section_holds_groups_a_busy_flag_and_facts_with_a_button_and_lines(self) -> None:
+        STATE["answer"] = HELD
+
+        answer = self.ok(self.client.get(self.base))
+
+        shown = answer["section"]
+        self.assertTrue(shown["busy"])
+        self.assertEqual(shown["facts"][0]["act"], {"key": "press", "label": "Sync Now"})
+        self.assertEqual([one["kind"] for one in shown["facts"][0]["lines"]],
+                         ["link", "chip", "bar", "text"])
+        self.assertEqual(shown["facts"][0]["lines"][1]["act"]["key"], "other")
+        self.assertEqual([(one["title"], [f["key"] for f in one["fields"]])
+                          for one in shown["groups"]], [("Sync", ["note"])])
+        self.assertEqual([one["key"] for one in answer["acts"]], ["press", "other"])
+
+    def test_a_field_in_a_group_is_written_like_one_in_the_section(self) -> None:
+        STATE["answer"] = HELD
+
+        self.ok(self.put(note="there"))
+
+        self.assertEqual(STATE["saved"], [{"note": "there"}])
+
+    def test_a_line_that_names_neither_an_address_nor_a_job_is_refused(self) -> None:
+        STATE["answer"] = {"facts": [{"label": "A", "value": "b", "lines": [
+            {"kind": "link", "text": "x"}]}]}
+
+        self.assertEqual(self.client.get(self.base).status_code, 400)
+
+    def test_a_chip_look_on_a_bar_is_refused(self) -> None:
+        STATE["answer"] = {"facts": [{"label": "A", "value": "b", "lines": [
+            {"kind": "bar", "text": "x", "tier": "bad"}]}]}
+
+        self.assertEqual(self.client.get(self.base).status_code, 400)
+
+    def test_a_group_with_no_title_is_refused(self) -> None:
+        STATE["answer"] = {"groups": [{"title": "", "facts": [{"label": "A", "value": "b"}]}]}
+
+        self.assertEqual(self.client.get(self.base).status_code, 400)
+
+    def test_a_fact_in_a_panel_group_still_takes_no_button(self) -> None:
+        from common.extensions import pane
+
+        with self.assertRaises(pane.PaneError):
+            pane.grouped({"facts": [{"label": "A", "value": "b", "act": {"key": "x"}}]})
+
+
+class Acting(Served):
+    def act(self, key: str = "press") -> Any:
+        return self.client.post(f"{self.base}/acts/{key}")
+
+    def test_an_act_runs_and_answers_nothing_when_it_has_nothing_to_say(self) -> None:
+        answer = self.ok(self.act())
+
+        self.assertEqual(STATE["acted"], ["press"])
+        self.assertEqual(answer["message"], "")
+
+    def test_an_act_answers_its_message_caption_address_and_button(self) -> None:
+        STATE["said"] = {"message": "Nothing sent yet", "caption": "Press Send there",
+                         "url": "https://media.example/sync",
+                         "then": {"label": "Choose", "act": "other"}}
+
+        answer = self.ok(self.act())
+
+        self.assertEqual((answer["message"], answer["caption"], answer["url"],
+                          answer["then"]), (
+            "Nothing sent yet", "Press Send there", "https://media.example/sync",
+            {"label": "Choose", "act": "other"}))
+
+    def test_an_answer_with_a_button_and_no_message_is_refused(self) -> None:
+        STATE["said"] = {"then": {"label": "Choose", "act": "other"}}
+
+        self.assertEqual(self.act().status_code, 400)
+
+    def test_an_answer_with_a_key_nobody_reads_is_refused(self) -> None:
+        STATE["said"] = {"message": "x", "color": "red"}
+
+        self.assertEqual(self.act().status_code, 400)
+
+    def test_an_act_the_section_does_not_have_is_not_there(self) -> None:
+        self.assertEqual(self.act("missing").status_code, 404)
+        self.assertEqual(STATE["acted"], [])
+
+    def test_an_act_naming_a_dialog_that_is_not_declared_is_refused_at_load(self) -> None:
+        ui = ExtensionUI(NAME, True)
+        ui.section("week", lambda: {}, acts={"go": {"action": "nowhere"}})
+
+        with self.assertRaises(contract.ContractError):
+            check_references(ui)
+
+
+class Filling(unittest.TestCase):
+    def test_a_section_may_hold_core_fill_line_with_its_help_and_only_one_may(self) -> None:
+        ui = ExtensionUI(NAME, True)
+
+        ui.section("media", lambda: {}, fills="Gets what your games are missing")
+
+        self.assertEqual(ui.declared_sections[0]["fills_help"],
+                         "Gets what your games are missing")
+        with self.assertRaisesRegex(contract.ContractError, "two sections"):
+            ui.section("more", lambda: {}, fills="")
 
 
 class Saving(Served):

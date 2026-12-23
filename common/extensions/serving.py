@@ -493,16 +493,29 @@ def section_read(record: Record, key: str) -> dict:
     at = f"section {key}"
     answer = plain(record, at, called(record, at, _section(record, key).read))
     try:
-        shown = pane.grouped(answer)
+        shown = pane.own(answer)
     except pane.PaneError as exc:
         raise ExtensionError(i18n.t(exc.line, display=record.display_name,
                                     id=f"its section {key}", **exc.params)) from exc
     try:
-        _addressed_facts(record, (shown or {}).get("facts", []))
+        for held in (shown or {}), *((shown or {}).get("groups") or []):
+            _addressed_facts(record, held.get("facts", []))
     except pictures.OutboundNotDeclaredError as exc:
         raise ExtensionError(i18n.t("error.extensions.picture_outbound",
                                     display=record.display_name, key=at)) from exc
-    return {"key": key, "section": shown}
+    return {"key": key, "section": shown,
+            "acts": _menu(record, "section", key, _section(record, key))}
+
+
+def section_act(record: Record, key: str, act: str, need: Need | None = None) -> dict:
+    """Do one of a section's acts and answer what to say, checked."""
+    functions = _section(record, key)
+    answered = _act(record, "section", key, functions, act, need)
+    try:
+        return pane.told(answered)
+    except pane.PaneError as exc:
+        raise ExtensionError(i18n.t(exc.line, display=record.display_name,
+                                    id=f"its section {key}", **exc.params)) from exc
 
 
 def section_save(record: Record, key: str, values: dict, need: Need | None = None) -> dict:
@@ -513,7 +526,7 @@ def section_save(record: Record, key: str, values: dict, need: Need | None = Non
         raise NotFoundError(i18n.t("error.extensions.no_section_save",
                                    display=record.display_name, key=key))
     _need(record, need, functions.save, functions.tier, f"section:{key}")
-    offered = (section_read(record, key)["section"] or {}).get("fields", [])
+    offered = pane.fields_of(section_read(record, key)["section"])
     changes = pane.accepted(
         offered, values or {},
         lambda line, **params: RefusedError(i18n.t(line, display=record.display_name,

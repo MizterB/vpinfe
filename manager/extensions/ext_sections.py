@@ -7,17 +7,19 @@ is written when it is set, and the answer is the panel drawn again.
 
 from __future__ import annotations
 
+from collections.abc import Awaitable, Callable
 from functools import partial
 from typing import Any
+from urllib.parse import quote
 
-from nicegui import ui
+from nicegui import background_tasks, ui
 
 from common.extensions import host
 from common.extensions.context import IN_PANEL
 from common.failures import why
 from common.i18n import t
 from manager.extensions import ext_action, ext_cells, ext_lists, ext_page, ext_row
-from manager.kit import arrange, deeplink, offload, panel, undo, verbs
+from manager.kit import arrange, deeplink, link_tab, offload, panel, undo, verbs
 from manager.kit.api import ApiClient
 from manager.kit.on_page import on_page
 
@@ -27,6 +29,8 @@ SUBJECT = "extension"
 LIST_PREFIX = SECTION_PREFIX + "list_"
 MOVED = "hub_ext_list_moved"
 _MOVE = "ext_list_move"
+# How often a section that says it is busy is read again while it is open.
+BUSY_READ_S = 2.0
 
 
 def sections(context: dict[str, Any]) -> tuple[Any, ...]:
@@ -71,12 +75,14 @@ async def _draw(one: dict[str, Any], context: dict[str, Any]) -> None:
     name = str(record.get("name") or "")
     route = f"/ext/{name}{one['base']}"
     offered = ext_page.placed(record, str(one["key"]))
+    filling = ext_page.section_fillers(record, one)
     try:
         answer = await offload.io(ApiClient().ext_get, route)
     except Exception as exc:  # noqa: BLE001 - the section says why, never 500s
         with ui.column().classes("gap-0 manager-form w-full"):
-            if offered:
-                ext_page.action_lines(offered, name, context["refill"])
+            if offered or filling:
+                ext_page.action_lines(offered, name, context["refill"], filling,
+                                      context["state"], str(one.get("fills_help") or ""))
             panel.facts(ui, [panel.note(t("manager.community.read_failed", name=one["title"]),
                                         hint=why(exc))])
         return
@@ -86,16 +92,76 @@ async def _draw(one: dict[str, Any], context: dict[str, Any]) -> None:
     async def written(_answer: Any) -> None:
         await redraw()
 
+    menu = {str(one["key"]): one for one in answer.get("acts") or []}
+
+    @on_page
+    async def press(act: str) -> None:
+        await _press(record, route, menu.get(act, {"key": act}), redraw)
+
     held = {**await ext_cells.prepared(context, [shown]), "route": route,
-            "redraw": written, "again": None}
+            "redraw": written, "again": None, "act": press, "busy": bool(shown.get("busy"))}
     with ui.column().classes("gap-0 manager-form w-full"):
-        if offered:
-            ext_page.action_lines(offered, name, context["refill"])
+        if shown.get("busy"):
+            ui.timer(BUSY_READ_S, redraw_unless_typing_in(redraw), immediate=False)
+        if offered or filling:
+            ext_page.action_lines(offered, name, context["refill"], filling,
+                                  context["state"], str(one.get("fills_help") or ""))
         entries = ext_row.section_entries(shown, held)
         if entries:
             panel.facts(ui, entries)
-        elif not offered:
+        elif not (offered or filling):
             panel.facts(ui, [panel.note(t("manager.ext_sections.empty"))])
+
+
+@on_page
+async def _press(record: dict[str, Any], route: str, act: dict[str, Any],
+                 redraw: Callable[[], Awaitable[None]]) -> None:
+    """Do one of the section's acts: open its dialog, or ask the extension and say what it
+    answered. The section is read again either way."""
+    if act.get("action"):
+        await ext_lists.open_over(record, str(act["action"]), [])
+        await redraw()
+        return
+    try:
+        said = await offload.io(ApiClient().ext_post,
+                                f"{route}/acts/{quote(str(act['key']), safe='')}", {})
+    except Exception as exc:  # noqa: BLE001 - the reason belongs on screen
+        ui.notify(t("said.action_failed"), caption=why(exc), type="negative")
+        await redraw()
+        return
+    if ext_lists.web(said.get("url")):
+        link_tab.open_link(ext_lists.web(said["url"]))
+    if said.get("action"):
+        await ext_lists.open_over(record, str(said["action"]), [])
+    then = said.get("then")
+    if said.get("message") and then:
+        undo.act(str(said["message"]), str(then["label"]),
+                 partial(_press, record, route, {"key": then["act"]}, redraw),
+                 caption=str(said.get("caption") or ""))
+    elif said.get("message"):
+        ui.notify(str(said["message"]), caption=str(said.get("caption") or "") or None)
+    await redraw()
+
+
+_TYPING = ("/^(INPUT|TEXTAREA|SELECT)$/.test((document.activeElement || {}).tagName || '')"
+           " || !!document.querySelector('.q-menu, .q-dialog')")
+
+
+def redraw_unless_typing_in(redraw: Callable[[], Awaitable[None]]
+                            ) -> Callable[[], Awaitable[None]]:
+    """The timer's read of a busy section. The panel is drawn again unless a field has the
+    cursor or a menu or dialog is open, which a redraw would take away. The redraw is a task
+    of its own: the timer sits in the column the redraw deletes, and NiceGUI cancels a
+    deleted timer's running call, which leaves the panel cleared with nothing drawn."""
+    async def tick() -> None:
+        try:
+            if await ui.run_javascript(_TYPING, timeout=2.0):
+                return
+        except TimeoutError:
+            return
+        background_tasks.create(on_page(redraw)(), name="manager-extension-busy-read")
+
+    return tick
 
 
 async def _draw_list(declared: dict[str, Any], context: dict[str, Any]) -> None:

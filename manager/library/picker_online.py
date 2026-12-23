@@ -545,7 +545,7 @@ class Online:
             self._failed_line(t("manager.mediasource.sources_failed"),
                               RuntimeError(self.found.offers_error))
         for source in self._from_extensions():
-            if source.get("status") == "needs_setup":
+            if source.get("status") in ("needs_setup", "needs_key"):
                 self._setup_line(source)
                 drew = True
                 continue

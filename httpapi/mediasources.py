@@ -33,8 +33,9 @@ def _trouble(source: sources.Source) -> tuple[str, str]:
     every source never waits on one."""
     said = {cause: text for who, cause, text in source_notices.current() if who == source.id}
     declared = source.state() if source.state is not None else sources.READY
-    if declared == sources.NEEDS_SETUP:
-        return sources.NEEDS_SETUP, said.get(sources.NEEDS_SETUP, "")
+    if declared in sources.WAITING:
+        return declared, (source.reason() if source.reason is not None else "") \
+            or said.get(sources.NEEDS_SETUP, "")
     if declared in (sources.NO_FOLDERS, sources.FOLDER_NOT_FOUND):
         return declared, t(f"said.source.{declared}", source=source.name)
     if declared == sources.SOME_FOLDERS_MISSING:
@@ -50,21 +51,22 @@ def _switched_off(source: sources.SwitchedOff) -> dict:
             "kinds": sorted(source.kinds), "extension": extension, "key": key,
             "contributor": source.extension, "always_on": False, "versions": source.versions,
             "catalog": source.hands_files, "status": sources.READY, "notice": "",
-            "folders": source.folders, "fillable_games": 0}
+            "folders": source.folders, "fillable_games": 0, "key_setting": ""}
 
 
 def _entry(source: sources.Source, fillable: int = 0) -> dict:
     status, notice = _trouble(source)
     # A source that comes with VPinFE is shown as its own, except while it waits for
     # something only its extension's page can take.
-    extension, key = ((source.extension, source.key) if status == sources.NEEDS_SETUP
+    extension, key = ((source.extension, source.key) if status in sources.WAITING
                       else source.offered_by)
     return {"id": source.id, "name": source.name, "url": source.url,
             "enabled": sources.enabled(source), "kinds": sorted(source.kinds),
             "extension": extension, "key": key, "contributor": source.extension,
             "always_on": source.always_on, "versions": source.versions,
             "catalog": source.hands_files, "status": status, "notice": notice,
-            "folders": source.files is not None, "fillable_games": fillable}
+            "folders": source.files is not None, "fillable_games": fillable,
+            "key_setting": source.key_setting}
 
 
 @router.get("", summary="The online sources this install knows",
@@ -94,10 +96,12 @@ def get_fill_plan(source_id: str) -> models.MediaFillPlan:
 
 @router.post("/{source_id}/fill", summary="Fill what one source has for games already here",
              status_code=202, dependencies=[requires(scopes.GAMES_WRITE)])
-def fill_from_source(response: Response, source_id: str) -> models.JobResource:
-    """Accepted, not done. One job fills every empty slot the source has a file for, from
-    what it holds now, and never replaces a file. The job can be undone as a whole."""
-    job = media_fill.start_for_source(source_id)
+def fill_from_source(response: Response, source_id: str,
+                     body: models.MediaSourceFillRequest | None = None) -> models.JobResource:
+    """Accepted, not done. One job fills every empty slot the source has a file for, of the
+    kinds asked where given, from what it holds now, and never replaces a file. The job can
+    be undone as a whole."""
+    job = media_fill.start_for_source(source_id, body.kinds if body else None)
     response.headers["Location"] = f"/api/v1/jobs/{job.id}"
     return models.JobResource(**jobs_api.resource(job))
 

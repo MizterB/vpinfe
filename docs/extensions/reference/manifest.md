@@ -122,6 +122,8 @@ table is ignored.
 | `name` | yes | none | 2 to 40 characters: `a-z`, `0-9` and `_`, starting with a letter. Matches the directory |
 | `requires_platform` | yes | none | The platform ABI it was built against. This build offers `1` and `2`; `2` is the one with `ctx.media_layouts`. Any other number is refused |
 | `display_name` | no | empty | A product name, shown as written in every language. Left out, it is `name` in its own `i18n/`, and then the extension's `name` |
+| `about` | no | empty | What the thing the extension connects to is, one line of at most 12 words and 160 characters, such as "A site where people share media for virtual pinball tables".  Drawn on the extension's page above its Details.  Left out, nothing is drawn |
+| `about_site` | no | empty | Where that thing is on the web, `http` or `https`, at most 300 characters.  Drawn beside `about` as a link.  Left out, only the line is |
 | `version` | yes | none | The extension's own version, starting with a number, such as `1.2.0`, at most 40 characters with no spaces. Shown and compared to the version a person trusted, never otherwise interpreted |
 | `author` | yes | none | Who made it, one line of 1 to 60 characters, with no control or direction-changing characters. Shown on the Details page and in the trust prompt |
 | `source` | yes | none | Where its code is kept: an `https` repository address of the form `host/owner/repo`, at most 300 characters, with no `@` in the host. A trailing `.git` or slash is tolerated. The page shows it as `owner/repo` for github.com, `host/owner/repo` elsewhere, as a link, so a person can read what they are about to trust |

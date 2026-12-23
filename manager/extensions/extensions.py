@@ -476,6 +476,7 @@ async def details(context: dict[str, Any]) -> None:
         if trust_state(entry) and (record or {}).get("path"):
             entries.append((t("manager.ext_page.folder_path"),
                             panel.path_value(str(record["path"]))))
+        entries += _about_entries(record or {})
         pins = [str(one) for one in (record or {}).get("dependencies") or []]
         if pins:
             entries.append((panel.HEADING, t("manager.ext_page.dependencies")))
@@ -494,6 +495,23 @@ async def details(context: dict[str, Any]) -> None:
         panel.facts(ui, entries)
 
 
+def _about_entries(record: dict[str, Any]) -> list[tuple[Any, ...]]:
+    """What the thing the extension connects to is, under its own heading: the line its
+    manifest gives and where it is on the web. Nothing where it gives neither."""
+    said, site = str(record.get("about") or ""), str(record.get("about_site") or "")
+    if not said and not site:
+        return []
+    entries: list[tuple[Any, ...]] = [(panel.HEADING, t(
+        "manager.extensions.about", name=str(record.get("display_name") or record.get("name")
+                                             or "")))]
+    if said:
+        entries.append(panel.intro(said))
+    if site:
+        shown_site = site.split("//", 1)[-1].rstrip("/")
+        entries.append((t("word.website"), panel.links((shown_site, site))))
+    return entries
+
+
 def _foot(entry: dict[str, Any]) -> str:
     record = entry["record"]
     if record is None:
@@ -510,7 +528,8 @@ async def settings_section(context: dict[str, Any]) -> None:
     refill = refiller(context)
     found = await ext_page.read(record)
     with ui.column().classes("gap-0 manager-form w-full"):
-        panel.facts(ui, ext_page.settings_entries(record, found, refill))
+        panel.facts(ui, ext_page.settings_entries(
+            record, found, refill, str(context["state"].pop(ext_page.FOCUS_FIELD, "") or "")))
 
 
 def has_settings(context: dict[str, Any]) -> bool:

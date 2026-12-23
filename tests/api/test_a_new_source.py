@@ -84,7 +84,7 @@ class TheApi(_Registered):
              "kinds": ["wheel"], "extension": "", "key": "", "contributor": "",
              "always_on": False,
              "versions": True, "catalog": True, "status": "ready", "notice": "",
-             "folders": False, "fillable_games": 0},
+             "folders": False, "fillable_games": 0, "key_setting": ""},
             self.listed())
 
     def test_the_catalogs_are_listed_first_and_the_spreadsheet_has_no_switch(self) -> None:

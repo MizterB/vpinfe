@@ -19,8 +19,8 @@ declared folders.
 
 | call | scope it needs |
 |---|---|
-| `kinds`, `existing`, `folder_name_for`, `folder`, `survey`, `companions_of`, `companions_for`, `roms_of`, `reads_of`, `script_reads_of`, `saved_sets`, `asset_kinds`, `sync_scan`, `sync_known` | `games:read` |
-| `create`, `add_table`, `put_saved_sets`, `put_asset`, `put_rom_alias`, `put_media`, `put_other_media`, `sync_apply` | `games:write` |
+| `kinds`, `existing`, `folder_name_for`, `folder`, `survey`, `companions_of`, `companions_for`, `roms_of`, `reads_of`, `script_reads_of`, `saved_sets`, `asset_kinds`, `sync_scan`, `sync_known`, `sync_unsent`, `sync_undoable` | `games:read` |
+| `create`, `add_table`, `put_saved_sets`, `put_asset`, `put_rom_alias`, `put_media`, `put_other_media`, `sync_apply`, `sync_job`, `sync_undo` | `games:write` |
 | `put_manufacturer_logos` | `config:write` |
 | `reaches` | none |
 
@@ -360,6 +360,14 @@ send as it is.  Keep `token`: `sync_apply` needs it, and it still works after a 
 
 `ctx.games.sync_known(token) -> bool`.  Whether a scan is still remembered.
 
+### `ctx.games.sync_unsent`
+
+`ctx.games.sync_unsent(token) -> int`.  Required: `token`.
+
+How many games the library holds now that the scan under `token` did not carry.  A game marked
+Private and a game left out for a reason in `left_out` are not counted.  Answers 0 where the scan is
+no longer remembered.  A scan is remembered for 60 days.
+
 ### `ctx.games.sync_apply`
 
 `ctx.games.sync_apply(token, plan, source) -> dict`.  Required: all three.
@@ -372,9 +380,36 @@ plan names it, and an item whose slot has been filled since the scan is skipped.
 `action` is `replace` takes over files, each found through the scan's own list and hash-checked, and
 the old file goes to Backups.
 
-Answers `{"items": [{"n", "result", "error"}], "counts", "job"}`, where `result` is `ok`, `skipped` or
+Called inside `sync_job`'s `work`, it writes into that job and `job` is its id.  Answers
+`{"items": [{"n", "result", "error"}], "counts", "job"}`, where `result` is `ok`, `skipped` or
 `failed`: the body of the site's report.  Raises `JobBusyError` where other media work is running,
 having written nothing.
+
+### `ctx.games.sync_job`
+
+`ctx.games.sync_job(work, title="", started_by="person") -> Job`.  Required: `work`.
+
+Runs `work(job)` on its own thread as the library's one media sync.  Jobs lists it under `title`,
+Stop ends it after the file in hand, and `sync_apply` called inside `work` writes into it, so one
+Undo takes the run back.  `started_by` is `"person"` or `"schedule"`.  A run that ends without
+failing and with nothing recorded in it is dropped and never listed.  Raises `JobBusyError` where
+other media work is running.
+
+### `ctx.games.sync_undoable`
+
+`ctx.games.sync_undoable(job_id) -> bool`.  Required: `job_id`.
+
+Whether the sync `job_id` is one this extension started, has finished, placed files, and has not
+been undone.
+
+### `ctx.games.sync_undo`
+
+`ctx.games.sync_undo(job_id) -> dict`.  Required: `job_id`.
+
+Takes back what the sync `job_id` placed, as Undo on the Jobs page does: files it added are
+removed, files it replaced are put back, and a file that has changed since is left as it is.
+Answers `{"put_back", "left"}`.  Raises `ContractError` for a job that is not one of this
+extension's syncs, and the error Undo gives for a job that is running or already undone.
 
 ### `ctx.games.reaches`
 
@@ -715,6 +750,12 @@ ctx.sources.contribute("files", "Example Files", ["wheel", "pup_pack"],
 Needs `games:read` in the manifest's `scopes` and Library in its `tiers`; without them the call
 raises `ContractError`, and so does a `key` used twice, a `name` or `key` that is empty, and an
 `offers` or `take` that is not callable.  A source is removed when its extension is switched off.
+
+A source that waits for a key gives `state`, a function answering `ready`, `needs_key` or
+`unreachable`, `key_setting`, the key of the extension's setting that holds the key, and `reason`,
+a function answering in the source's own words why it cannot be used now.  Core shows the reason on the
+source's row and in the fill window, and a click on the row opens the setting.  A source that
+answers `needs_key` is skipped by a fill and never counted as empty.
 
 ### `ctx.sources.put_first`
 

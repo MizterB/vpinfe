@@ -111,6 +111,24 @@ class Declaring(unittest.TestCase):
         with self.assertRaisesRegex(contract.ContractError, "'a'.*action 'gone'"):
             check_references(ui)
 
+    def test_a_kind_can_open_one_of_its_settings(self) -> None:
+        ui = self.ui()
+        ui.settings([{"key": "api_key", "type": "secret"}])
+        ui.needs({"needs_key": {"setting": "api_key"}}, lambda: [])
+
+        check_references(ui)
+
+        self.assertEqual([("needs_key", "setting", "api_key")],
+                         [(one["kind"], one["opens"], one["to"]) for one in ui.declared_needs])
+
+    def test_a_kind_that_opens_a_setting_never_declared_is_refused(self) -> None:
+        ui = self.ui()
+        ui.settings([{"key": "api_key", "type": "secret"}])
+        ui.needs({"a": {"setting": "gone"}}, lambda: [])
+
+        with self.assertRaisesRegex(contract.ContractError, "'a'.*setting 'gone'"):
+            check_references(ui)
+
 
 class Reading(unittest.TestCase):
     def setUp(self) -> None:

@@ -17,7 +17,8 @@ from common.failures import why
 from common.games import media_fill
 from common.i18n import t
 from common.media.media_specs import media_label_map
-from manager.kit import confirm, offload, remembered, verbs
+from manager.extensions import ext_page
+from manager.kit import confirm, offload, remembered, undo, verbs
 from manager.kit import dialog as frame
 from manager.kit.api import ApiClient
 from manager.kit.on_page import on_page
@@ -42,20 +43,23 @@ def remember(held: dict[str, bool], chosen: dict[str, bool],
     return {**held, **{kind: on for kind, on in chosen.items() if kind in open_rows}}
 
 
-def outcome(result: dict[str, Any]) -> tuple[str, Literal["positive", "warning", "info"]]:
-    """What the fill says when it ends, and the notice type to say it with."""
+def outcome(result: dict[str, Any], copies: bool = False
+            ) -> tuple[str, Literal["positive", "warning", "info"]]:
+    """What the fill says when it ends, and the notice type to say it with. `copies` is a
+    source whose files are copied from folders, not downloaded."""
     got, failed = int(result.get("filled") or 0), int(result.get("failed") or 0)
     unreachable = ", ".join(str(name) for name in result.get("unreachable") or ())
     if unreachable and not (got or failed):
         return t("manager.media_fill.unreachable", sources=unreachable), "warning"
     if unreachable:
-        said, _ = outcome({"filled": got, "failed": failed})
+        said, _ = outcome({"filled": got, "failed": failed}, copies)
         return t("manager.media_fill.also_unreachable", said=said, sources=unreachable), "warning"
+    word = "manager.media_fill.copied" if copies else "manager.media_fill.got"
     if got and failed:
-        return t("manager.media_fill.got_failed", got=t("manager.media_fill.got", count=got),
+        return t("manager.media_fill.got_failed", got=t(word, count=got),
                  failed=failed), "warning"
     if got:
-        return t("manager.media_fill.got", count=got), "positive"
+        return t(word, count=got), "positive"
     if failed:
         return t("manager.media_fill.get_failed", count=failed), "warning"
     return t("manager.media_fill.got_nothing"), "info"
@@ -77,6 +81,61 @@ async def ask(game_ids: list[str] | None, state: dict[str, Any],
     kinds = await _choose(found, name)
     if kinds:
         await get(lambda: ApiClient().fill_media(game_ids, kinds), state, then)
+
+
+@on_page
+async def ask_source(source: dict[str, Any], state: dict[str, Any],
+                     then: Callable[[], Any] | None = None) -> None:
+    """Which kinds to get from one source for the games missing them, then get them. A
+    source that copies files from folders says Copy where the others say Download."""
+    name, copies = str(source["name"]), bool(source.get("copies"))
+    if await _unavailable(source):
+        return
+    try:
+        found = await offload.io(ApiClient().fill_plan, str(source["id"]))
+    except Exception as exc:  # noqa: BLE001 - said, and nothing was fetched
+        ui.notify(t("manager.media_fill.read_failed"), caption=why(exc), type="warning")
+        return
+    if not int(found.get("files") or 0):
+        ui.notify(t("manager.media_fill.nothing_from", source=name), type="info")
+        return
+    kinds = await _choose({**found, "sources": [name]}, "", copies=copies)
+    if kinds:
+        await get(lambda: ApiClient().fill_from_source(str(source["id"]), kinds), state,
+                  then or (lambda: None), copies=copies)
+
+
+@on_page
+async def _unavailable(source: dict[str, Any]) -> bool:
+    """Say why the source cannot be asked now, with the way to put it right, and whether it
+    could not."""
+    name = str(source["name"])
+    try:
+        listed = await offload.io(ApiClient().media_sources, True)
+    except Exception:  # noqa: BLE001 - the plan reports its own failure
+        return False
+    found = next((one for one in listed if one.get("id") == source["id"]), None)
+    if found is None:
+        return False
+    status = str(found.get("status") or "")
+    if not found.get("enabled", True):
+        ui.notify(t("manager.media_fill.off", source=name), type="info")
+    elif status == "needs_key":
+        to_key = ext_page.settings_address(str(found.get("contributor") or ""))
+        undo.act(str(found.get("notice") or t("said.source.needs_key", source=name)),
+                 t("manager.settings.sources_enter_key"),
+                 lambda: _go(to_key), warn=True, icon=verbs.GO)
+    elif status == "needs_setup":
+        ui.notify(t("said.source.needs_setup", source=name), type="warning")
+    elif status == "unreachable":
+        ui.notify(t("manager.media_fill.cant_reach", source=name), type="warning")
+    else:
+        return False
+    return True
+
+
+async def _go(address: str) -> None:
+    ui.navigate.to(address)
 
 
 @on_page
@@ -148,7 +207,7 @@ def _unmatched(games: int, unmatched: int) -> list[str]:
             else t("manager.media_fill.unmatched", count=unmatched)]
 
 
-async def _choose(found: dict[str, Any], name: str) -> list[str]:
+async def _choose(found: dict[str, Any], name: str, *, copies: bool = False) -> list[str]:
     rows = list(found.get("kinds") or [])
     held = dict(remembered.get(TICKS) or {})
     chosen = ticked(rows, held)
@@ -158,14 +217,16 @@ async def _choose(found: dict[str, Any], name: str) -> list[str]:
     def total() -> int:
         return sum(offered[kind] for kind, on in chosen.items() if on)
 
+    word = "manager.media_fill.copy" if copies else "manager.media_fill.get"
+
     def recount() -> None:
-        go.text = t("manager.media_fill.get", count=total())
+        go.text = t(word, count=total())
         go.set_enabled(total() > 0)
 
     sources = list(found["sources"])
     from_files = _from_files(found)
-    with frame.opened(t("manager.media_fill.title", source=sources[0])
-                      if len(sources) == 1 and not from_files
+    title = "manager.media_fill.title_copy" if copies else "manager.media_fill.title"
+    with frame.opened(t(title, source=sources[0]) if len(sources) == 1 and not from_files
                       else t("manager.media_fill.title_several"), size="wide") as box:
         ui.label(name or t("manager.media_fill.games", count=games)) \
             .classes("manager-help")
@@ -186,7 +247,7 @@ async def _choose(found: dict[str, Any], name: str) -> list[str]:
                 .classes("manager-help")
         with frame.footer():
             frame.cancel(lambda: box.submit([]))
-            go = frame.answer(t("manager.media_fill.get", count=total()),
+            go = frame.answer(t(word, count=total()),
                               lambda: box.submit([kind for kind, on in chosen.items()
                                                   if on and offered[kind]]),
                               icon=verbs.FETCH)
@@ -225,9 +286,9 @@ def _kind_row(row: dict[str, Any], label: str, chosen: dict[str, bool],
 
 @on_page
 async def get(start: Callable[[], dict], state: dict[str, Any],
-              then: Callable[[], Any]) -> None:
-    """Start the fill and say what it got once it ends; the footer line reports it
-    while it runs. `then` runs only when something was placed."""
+              then: Callable[[], Any], copies: bool = False) -> None:
+    """Start the fill and say what it got once it ends, with Undo where it placed files; the
+    footer line reports it while it runs. `then` runs only when something was placed."""
     client = ApiClient()
     try:
         job = await offload.io(start)
@@ -250,10 +311,26 @@ async def get(start: Callable[[], dict], state: dict[str, Any],
                       type="negative")
             return
         result = found.get("result") or {}
-        said, level = outcome(result)
-        ui.notify(said, type=level)
-        if int(result.get("filled") or 0):
-            answer = then()
-            if inspect.isawaitable(answer):
-                await answer
+        said, level = outcome(result, copies)
+        if not int(result.get("filled") or 0):
+            ui.notify(said, type=level)
+            return
+        _offer_undo(said, level, str(job.get("id") or ""), state, then)
+        answer = then()
+        if inspect.isawaitable(answer):
+            await answer
         return
+
+
+def _offer_undo(said: str, level: str, job_id: str, state: dict[str, Any],
+                then: Callable[[], Any]) -> None:
+    async def reverse() -> None:
+        await offload.io(ApiClient().undo_media_job, job_id)
+        refresh = state.get("watch_jobs")
+        if callable(refresh):
+            refresh()
+        answer = then()
+        if inspect.isawaitable(answer):
+            await answer
+
+    undo.offer(said, reverse, warn=level == "warning")

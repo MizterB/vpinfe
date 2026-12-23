@@ -1487,7 +1487,7 @@ without it the extension is turned down with the reason when it starts.
 
 **Use it when:** the extension has one thing to show and not a list of them, such as this machine's start up, one board, or one account, and a grid of one row would be a click charged for nothing.
 
-Every extension has a panel under Settings > Extensions, with Details and Settings, and what it can do under Actions.  `ctx.ui.section` adds an entry of its own after those: you answer `read` with facts, fields and rows, as a [pane](#12-a-pane-beside-a-list) does, and core draws them.  Give it `save` and the fields can be changed, each written as it is set.  `ctx.ui.panel(area=)` puts the whole panel in the navigation as well, at full width.  Something to do is an action: give `ctx.ui.action` the key of the section as `section=`, and it is a line at the top of that section instead of in Actions.
+Every extension has a panel under Settings > Extensions, with Details and Settings, and what it can do under Actions.  `ctx.ui.section` adds an entry of its own after those: you answer `read` with facts, fields and rows, as a [pane](#12-a-pane-beside-a-list) does, and core draws them.  Give it `save` and the fields can be changed, each written as it is set; give it `acts` and a fact can carry a button, and `fills` puts the line that gets missing media from the extension's Online sources at its top ([the reference](reference/ui.md#ctxuisection) has each).  `ctx.ui.panel(area=)` puts the whole panel in the navigation as well, at full width.  Something to do is an action: give `ctx.ui.action` the key of the section as `section=`, and it is a line at the top of that section instead of in Actions.
 
 `recipes/machine_page/extension.json`
 

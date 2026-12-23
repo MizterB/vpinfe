@@ -160,6 +160,10 @@ def router(name: str, running: Any) -> APIRouter:
     def put_section(request: Request, key: str, body: models.ExtensionValues) -> dict:
         return ask(serving.section_save, key, body.values, changing(request))
 
+    @post("/sections/{key}/acts/{act}", "Do one of a section's acts")
+    def post_section_act(request: Request, key: str, act: str) -> dict:
+        return ask(serving.section_act, key, act, changing(request))
+
     # -- panel groups --------------------------------------------------------------
 
     def subject(game_id: str, table_id: str = "", *, keep_private: bool = False) -> dict:

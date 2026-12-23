@@ -23,6 +23,7 @@ import tempfile
 import time
 import uuid
 from collections.abc import Callable, Mapping, Sequence
+from contextlib import nullcontext
 from pathlib import Path, PurePosixPath
 from typing import Any, NamedTuple
 
@@ -57,7 +58,9 @@ LEFT_OUT_NAME = "name"
 
 PROFILE = re.compile(r"[A-Za-z0-9][A-Za-z0-9 ._-]{0,39}")
 _SHA1 = re.compile(r"[0-9a-fA-F]{40}")
-_KEPT_DAYS = 30
+# Longer than the longest schedule an extension offers: the sync after a list was sent reads
+# the plan against what that list held.
+_KEPT_DAYS = 60
 
 
 def _folder() -> Path:
@@ -226,6 +229,7 @@ def scan(kinds: Mapping[str, str], profile: str, client: Mapping[str, str],
     prints = _Fingerprints()
     tables: list[dict[str, Any]] = []
     left_out: list[dict[str, str]] = []
+    left_ids: list[str] = []
     held: dict[str, Any] = {}
     for index, (game_id, game, meta) in enumerate(candidates, 1):
         if progress is not None:
@@ -234,10 +238,12 @@ def scan(kinds: Mapping[str, str], profile: str, client: Mapping[str, str],
         folder = game_dir.name
         if not _safe_part(folder):
             left_out.append({"folder": folder, "reason": LEFT_OUT_NAME})
+            left_ids.append(game_id)
             continue
         files = _tagged_files(game_dir, kinds)
         if len(files) > MAX_FILES:
             left_out.append({"folder": folder, "reason": LEFT_OUT_FILES})
+            left_ids.append(game_id)
             continue
         label = labels[str(game_dir.parent)]
         media, mapped = [], {}
@@ -270,7 +276,8 @@ def scan(kinds: Mapping[str, str], profile: str, client: Mapping[str, str],
             "error.media_sync.too_big", limit=written_size(MAX_BYTES), size=written_size(length)))
     token = uuid.uuid4().hex
     _remember(token, {"profile": profile, "kinds": dict(kinds),
-                      "roots": sorted({row["root"] for row in tables}), "tables": held})
+                      "roots": sorted({row["root"] for row in tables}), "tables": held,
+                      "left": left_ids})
     return Scan(token, payload, len(tables), left_out, length)
 
 
@@ -285,6 +292,20 @@ def _remember(token: str, found: dict[str, Any]) -> None:
                 old.unlink(missing_ok=True)
     except OSError:
         logger.warning("Could not clear old syncs", exc_info=True)
+
+
+def unsent(token: str) -> int:
+    """How many games the library holds that the list under `token` did not: not Private, and
+    not left out for a reason the person was told. 0 for a list no longer remembered."""
+    from common.games import game_repository
+
+    held = _read_json(_folder() / f"{token}.json") if known(token) else None
+    if not isinstance(held, dict):
+        return 0
+    sent = {str(one.get("game_id")) for one in (held.get("tables") or {}).values()
+            if isinstance(one, dict)} | {str(one) for one in held.get("left") or []}
+    return sum(1 for game_id, game in game_repository.catalog().items()
+               if game_id not in sent and not game_private(load_game_meta(game)))
 
 
 def known(token: str) -> bool:
@@ -353,9 +374,9 @@ def _download(item: Mapping[str, Any], kind: str, source: Any, staging: Path) ->
 
 def apply(token: str, plan: Sequence[Mapping[str, Any]], source_id: str,
           title: str = "") -> dict[str, Any]:
-    """Write a plan as one job with one Undo. Answers `{"items": [{n, result, error?}],
-    "counts": {...}}` for the site's report, with nothing in `error` a path or a name of the
-    person's."""
+    """Write a plan as one job with one Undo, or inside the sync job already running on this
+    thread. Answers `{"items": [{n, result, error?}], "counts": {...}}` for the site's
+    report, with nothing in `error` a path or a name of the person's."""
     from common.online import sources
 
     held = _read_json(_folder() / f"{token}.json") if known(token) else None
@@ -364,12 +385,15 @@ def apply(token: str, plan: Sequence[Mapping[str, Any]], source_id: str,
         raise service_errors.NotFoundError(t("error.media_sync.unknown_scan"))
     answers: dict[int, dict[str, Any]] = {}
     _folder().mkdir(parents=True, exist_ok=True)
-    with jobs.track(jobs.KIND_MEDIA_SYNC, title=title) as job, \
-            tempfile.TemporaryDirectory(dir=_folder(), prefix="staging-") as staging:
+    running = jobs.current()
+    own = nullcontext(running) if running is not None and running.kind == jobs.KIND_MEDIA_SYNC \
+        else jobs.track(jobs.KIND_MEDIA_SYNC, title=title)
+    with own as job, tempfile.TemporaryDirectory(dir=_folder(), prefix="staging-") as staging:
         reporter = job.reporter()
         waiting: list[_Waiting] = []
         for number, item in enumerate(plan):
-            reporter.progress(number + 1, len(plan), t("said.media_sync_fetch"))
+            reporter.progress(number + 1, len(plan),
+                              t("said.media_sync_fetch", done=number + 1, total=len(plan)))
             if shutdown.requested():
                 answers[number] = _result(item, SKIPPED, "stopped")
                 continue
@@ -377,9 +401,12 @@ def apply(token: str, plan: Sequence[Mapping[str, Any]], source_id: str,
                 game_id, place = _prepare(item, held, source, Path(staging))
             except LeftError as exc:
                 answers[number] = _result(item, SKIPPED, exc.code)
+                _note_unused(job, item, held, jobs.ITEM_SKIPPED, exc.code)
             except Exception as exc:  # noqa: BLE001 - one bad download does not end the run
                 logger.warning("Sync: could not fetch an item: %s", exc)
                 answers[number] = _result(item, FAILED, "download")
+                _note_unused(job, item, held, jobs.ITEM_FAILED, "download",
+                             error=jobs.failure_of(exc))
             else:
                 waiting.append(_Waiting(number, item, game_id, place))
         _write(job, waiting, answers)
@@ -387,9 +414,39 @@ def apply(token: str, plan: Sequence[Mapping[str, Any]], source_id: str,
         counts = {OK: 0, SKIPPED: 0, FAILED: 0}
         for one in out:
             counts[str(one["result"])] += 1
-        job.result = {"games": len({one.game_id for one in waiting}), "updated": counts[OK],
+        written = [one for one in waiting if answers[one.number]["result"] == OK]
+        replaced = sum(one.item["action"] == "replace" for one in written)
+        job.result = {"games": len({one.game_id for one in written}),
+                      "added": len(written) - replaced, "replaced": replaced,
                       "skipped": counts[SKIPPED], "failed": counts[FAILED]}
         return {"items": out, "counts": counts, "job": job.id}
+
+
+_GONE_CODES = frozenset({"folder_gone"})
+_CHANGED_CODES = frozenset({"not_in_the_scan"})
+
+
+def _note_unused(job: jobs.Job, item: Mapping[str, Any], held: Mapping[str, Any],
+                 state: str, code: str, error: str | dict[str, str] | None = None) -> None:
+    """Say in the job what the plan asked for and could not be used, so a sync that did
+    nothing for a choice does not look like one that was asked for nothing."""
+    from common.games import game_repository
+
+    table = str(item.get("table") or "")
+    root = str(item.get("root") or "")
+    entry = (held.get("tables") or {}).get(f"{root}/{table}")
+    game = game_repository.catalog().get(str(entry.get("game_id"))) \
+        if isinstance(entry, dict) else None
+    name = game_label(game) if game is not None else table
+    if not name:
+        return
+    if state == jobs.ITEM_FAILED:
+        job.add_item("game", name, state=state, error=error)
+        return
+    reason = ("gone" if code in _GONE_CODES else "changed" if code in _CHANGED_CODES
+              else "unusable")
+    job.add_item("game", name, state=state, section=t("media_sync.section.left"),
+                 note=t(f"media_sync.left.{reason}"))
 
 
 class LeftError(Exception):
@@ -471,7 +528,8 @@ def _write(job: jobs.Job, waiting: list[_Waiting], answers: dict[int, dict[str, 
                 left.append(word)
             else:
                 answers[one.number] = _result(one.item, OK)
-                done.append(word)
+                done.append(t("media_sync.note.replaced", kind=word)
+                            if one.item["action"] == "replace" else word)
         if done:
             job.add_item("game", label, id=game_id, section=t("media_sync.section.synced"),
                          note=done)

@@ -30,6 +30,8 @@ CABINET = {
     "manager.presets.button.help": "Cabinet Mode, and a cabinet as the physical one",
     "manager.presets.cabinet": "the physical cabinet, the preset's own name",
     "manager.presets.cabinet_help": "the physical cabinet the preset is for",
+    "ext.vpxmedia.sync.every.help": "VPXMedia's own button, Send to cabinet",
+    "ext.vpxmedia.sync.press_send": "VPXMedia's own button, Send to cabinet",
     "manager.themes.both": "a theme made for a cabinet or a desktop",
     "manager.themes.cabinet": "a theme made for a cabinet rather than a desktop",
 }

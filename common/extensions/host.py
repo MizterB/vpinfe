@@ -395,7 +395,10 @@ class Record:
     def sections(self) -> list[dict]:
         """Its sections, in the order declared, titled in the language now set."""
         return [{**one, "title": self.said(one["title"], f"section.{one['key']}.title",
-                                           one["key"])[0]}
+                                           one["key"])[0],
+                 **({"fills_help": self.said(one["fills_help"],
+                                             f"section.{one['key']}.fills")[0]}
+                    if one.get("fills") else {})}
                 for one in self.declared_sections]
 
     def panels(self) -> list[dict]:
@@ -509,7 +512,8 @@ class Record:
         """The online sources it contributed, and whether each fills what a game is missing
         and is switched on."""
         return [{"id": one.id, "name": one.name, "fills": sources.FILL in one.plays,
-                 "on": sources.enabled(one), "kinds": sorted(one.kinds)}
+                 "on": sources.enabled(one), "kinds": sorted(one.kinds),
+                 "copies": one.files is not None}
                 for one in sources.all_sources() if one.extension == self.name]
 
     def as_dict(self) -> dict[str, Any]:

@@ -894,7 +894,7 @@ class Listed(Served):
                           "key": "files", "contributor": NAME, "always_on": False,
                           "versions": False, "catalog": False, "status": "ready", "notice": "",
                           "folders": False,
-                          "fillable_games": 0},
+                          "fillable_games": 0, "key_setting": ""},
                          self.listed())
 
     def test_its_switch_follows_what_settings_has_switched_off(self) -> None:

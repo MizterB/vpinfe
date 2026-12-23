@@ -236,7 +236,7 @@ _OPENS = ("(e) => { if (!e.target.closest('button, a, input, .q-toggle, "
 
 def _row(block: Sources, one: dict[str, Any], at: int, of: int) -> None:
     status = str(one.get("status") or source_registry.READY)
-    waiting = status in (source_registry.NEEDS_SETUP, source_registry.NO_FOLDERS)
+    waiting = status in (*source_registry.WAITING, source_registry.NO_FOLDERS)
     home = str(one.get("contributor") or one.get("extension") or "")
     name = str(one["name"])
     row = ui.row().classes("items-center gap-2 w-full no-wrap manager-member-row"
@@ -256,6 +256,11 @@ def _row(block: Sources, one: dict[str, Any], at: int, of: int) -> None:
         with ui.row().classes("items-center justify-between gap-x-2 gap-y-1 grow min-w-0"):
             ui.label(name).classes("manager-fact-value truncate min-w-0")
             _chip(status, str(one.get("notice") or ""))
+            if status == source_registry.NEEDS_KEY and home:
+                to_key = ext_page.settings_address(home)
+                panel.action(t("manager.settings.sources_enter_key"),
+                             lambda: ui.navigate.to(to_key), icon=verbs.GO,
+                             hint=panel.NO_HINT)()
         with _slot("menu"):
             entries = menu_entries(block, str(one["id"]), home, at, of)
             if entries:
@@ -276,6 +281,8 @@ def _slot(name: str) -> ui.element:
 def _chip(status: str, notice: str) -> None:
     if status == source_registry.NEEDS_SETUP:
         panel.state(t("manager.settings.sources_needs_setup"), "warn", hint=notice)()
+    elif status == source_registry.NEEDS_KEY:
+        panel.state(t("manager.settings.sources_needs_key"), "warn", hint=notice)()
     elif status == source_registry.UNREACHABLE:
         panel.state(t("manager.settings.sources_cant_reach"), "bad", hint=notice)()
     elif status == source_registry.NO_FOLDERS:

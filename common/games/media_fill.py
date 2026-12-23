@@ -11,6 +11,7 @@ from __future__ import annotations
 import logging
 import tempfile
 import threading
+from collections import Counter
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -583,27 +584,42 @@ def fillable_games() -> dict[str, int]:
         return {}
 
 
-def plan_for_source(source_id: str) -> dict[str, Any]:
-    """What `start_for_source` would fill, before it does: the games with a slot to fill,
-    and for each kind how many. A game whose folder cannot be written to is left out, as
-    the fill leaves it. Makes no request."""
+def _slots_for_source(source_id: str) -> list[tuple[str, str]]:
+    """The slots this source would fill, less those of games whose folders cannot be written
+    to, which the fill leaves alone. Makes no request."""
     slots = offered_by_source().get(source_id, [])
     scope = _scope(None)
     held = _locked([scope[one] for one in {game for game, _ in slots} if one in scope])
-    slots = [(game, kind) for game, kind in slots
-             if game not in scope or id(scope[game]) not in held]
-    by_kind: dict[str, set[str]] = {}
-    for game_id, kind in slots:
-        by_kind.setdefault(kind, set()).add(game_id)
-    return {"games": len({game for game, _ in slots}), "files": len(slots),
-            "kinds": [{"kind": kind, "games": len(games)}
-                      for kind, games in sorted(by_kind.items())]}
+    return [(game, kind) for game, kind in slots
+            if game not in scope or id(scope[game]) not in held]
 
 
-def start_for_source(source_id: str) -> jobs.Job:
-    """Fill every slot this source has the file for now, as one job with one Undo. Raises
-    NotFoundError where it has none, since an empty slot list would fill the library."""
-    slots = offered_by_source().get(source_id, [])
+def plan_for_source(source_id: str) -> dict[str, Any]:
+    """What `start_for_source` would fill, before it does: per kind the source gives, how
+    many games lack it and how many of those it has a file for. `unmatched` counts the games
+    nothing can be looked up for, which is none for a source that matches by name or folder."""
+    from common.online import sources
+
+    slots = _slots_for_source(source_id)
+    offered = Counter(kind for _, kind in slots)
+    source = sources.get(source_id)
+    whole = plan()
+    own = source.kinds if source is not None else frozenset(offered)
+    by_name = source is not None and (source.by_name or source.files is not None)
+    return {"games": whole["games"], "files": len(slots),
+            "unmatched": 0 if by_name else whole["unmatched"],
+            "kinds": [{"kind": row["kind"], "missing": row["missing"],
+                       "available": offered.get(row["kind"], 0)}
+                      for row in whole["kinds"] if row["kind"] in own]}
+
+
+def start_for_source(source_id: str, kinds: Iterable[str] | None = None) -> jobs.Job:
+    """Fill every slot this source has the file for now, of `kinds` where given, as one job
+    with one Undo. Raises NotFoundError where it has none, since an empty slot list would
+    fill the library."""
+    chosen = None if kinds is None else set(kinds)
+    slots = [(game, kind) for game, kind in offered_by_source().get(source_id, [])
+             if chosen is None or kind in chosen]
     if not slots:
         raise service_errors.NotFoundError(t("error.media_fill.nothing_from_source"))
     return start(slots=slots)
@@ -617,7 +633,7 @@ def from_sources(job: jobs.Job | None) -> None:
     if job is None:
         return
     asked = [one for one in sources.catalogs(sources.filling_ids())
-             if one.status() != sources.NEEDS_SETUP]
+             if one.status() not in sources.WAITING]
     if asked:
         job.source = {"name": ", ".join(one.name for one in asked), "link": asked[0].url}
 

@@ -150,16 +150,21 @@ KEPT_IDS = frozenset({"vpinmediadb", "vpxmedia"})
 
 READY = "ready"
 NEEDS_SETUP = "needs_setup"
+# Waiting for a key its extension's page takes, which is what Needs Setup is for a source
+# with no key to give.
+NEEDS_KEY = "needs_key"
 UNREACHABLE = "unreachable"
 # A folder source with nothing to read yet, and one whose every folder cannot be read now.
 NO_FOLDERS = "no_folders"
 FOLDER_NOT_FOUND = "folder_not_found"
 # Only a list of sources says this one; anything asking the source is told it is ready.
 SOME_FOLDERS_MISSING = "some_folders_missing"
-STATES = frozenset({READY, NEEDS_SETUP, UNREACHABLE, NO_FOLDERS, FOLDER_NOT_FOUND,
+STATES = frozenset({READY, NEEDS_SETUP, NEEDS_KEY, UNREACHABLE, NO_FOLDERS, FOLDER_NOT_FOUND,
                     SOME_FOLDERS_MISSING})
 # The states in which a source offers nothing and holds nobody else back.
-PASSED_OVER = frozenset({NEEDS_SETUP, NO_FOLDERS, FOLDER_NOT_FOUND})
+PASSED_OVER = frozenset({NEEDS_SETUP, NEEDS_KEY, NO_FOLDERS, FOLDER_NOT_FOUND})
+# The states in which a source waits for something a person gives it.
+WAITING = frozenset({NEEDS_SETUP, NEEDS_KEY})
 
 
 def _reachable() -> bool:
@@ -221,8 +226,12 @@ class Source:
     hosts: frozenset[str] = field(default_factory=frozenset)
     # Asks an hour its service allows, 0 where it declares none.
     limits: int = 0
-    # READY, NEEDS_SETUP or UNREACHABLE. Takes over `reachable` where declared.
+    # READY, NEEDS_SETUP, NEEDS_KEY or UNREACHABLE. Takes over `reachable` where declared.
     state: Callable[[], str] | None = None
+    # The setting of its extension that holds the key NEEDS_KEY waits for, and why the key is
+    # not enough now in the source's own words.
+    key_setting: str = ""
+    reason: Callable[[], str] | None = None
     # One plain sentence on what it sends and to whom.
     sends: str = ""
     # A source whose files are in folders on this device: `files(index_key)` turns a key of
@@ -519,7 +528,8 @@ def contribute(extension: str, key: str, name: str, kinds: frozenset[str],
                kept: bool = False, url: str = "",
                files: Callable[[str], str | None] | None = None,
                roots: Callable[[], Iterable[str]] | None = None, by_name: bool = False,
-               newer: bool = True) -> None:
+               newer: bool = True, key_setting: str = "",
+               reason: Callable[[], str] | None = None) -> None:
     """Add the source an extension offers. Its id is namespaced by the extension, so two
     may name a source the same and a built-in id never collides with either. With `kept`,
     which only the extension named for a kept id may be given, the id is that name alone.
@@ -541,7 +551,7 @@ def contribute(extension: str, key: str, name: str, kinds: frozenset[str],
                     automatic=tuple(automatic), roles=frozenset(roles),
                     hosts=frozenset(hosts), limits=int(limits), state=state, sends=sends,
                     offers_all=offers_all, url=url, files=files, roots=roots,
-                    by_name=by_name, newer=newer))
+                    by_name=by_name, newer=newer, key_setting=key_setting, reason=reason))
 
 
 def unregister(source_id: str) -> None:
@@ -676,7 +686,7 @@ def needing_setup(extension: str) -> frozenset[str]:
     up, read before a change to the extension's settings."""
     return frozenset(one.id for one in all_sources()
                      if one.extension == extension and one.ships
-                     and one.status() == NEEDS_SETUP)
+                     and one.status() in WAITING)
 
 
 def welcome(extension: str, waiting: frozenset[str]) -> list[str]:
@@ -691,7 +701,7 @@ def welcome(extension: str, waiting: frozenset[str]) -> list[str]:
     placed = {name.lower() for name in (*policy.get("hidden_sources"), *policy.get("source_order"))}
     ready = [one.id for one in all_sources()
              if one.extension == extension and one.id in waiting
-             and one.status() != NEEDS_SETUP and one.id.lower() not in placed]
+             and one.status() not in WAITING and one.id.lower() not in placed]
     if not ready:
         return []
     gone = {name.lower() for name in ready}
@@ -782,8 +792,9 @@ def passed_over(source: Source, *, automatic: bool = False) -> str:
     if not may_fetch():
         return ""
     state = source.status()
-    if state == NEEDS_SETUP:
-        said = t("said.source.needs_setup", source=source.name)
+    if state in WAITING:
+        said = ((source.reason() if source.reason is not None else "")
+                or t(f"said.source.{state}", source=source.name))
         source_notices.say(source.id, source_notices.NEEDS_SETUP, said)
         return said
     source_notices.clear(source.id, source_notices.NEEDS_SETUP)

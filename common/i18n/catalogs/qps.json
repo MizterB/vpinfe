@@ -1168,6 +1168,18 @@
   "manager.media_fill.none_missing": "ñöñè ɱîššîñĝ",
   "manager.media_fill.nothing_missing": "Ñöţĥîñĝ šèŀèçţèđ îš ɱîššîñĝ",
   "manager.media_fill.title": "Đöŵñŀöàđ ɱîššîñĝ ɱèđîà ƒřöɱ “{source}”",
+  "manager.media_fill.title_copy": "Çöþý ɱîššîñĝ ɱèđîà ƒřöɱ “{source}”",
+  "manager.media_fill.copy": {
+    "one": "Çöþý 1",
+    "other": "Çöþý {count:n}"
+  },
+  "manager.media_fill.copied": {
+    "one": "Çöþîèđ 1 ƒîŀè",
+    "other": "Çöþîèđ {count:n} ƒîŀèš"
+  },
+  "manager.media_fill.nothing_from": "{source} ĥàš ñöţĥîñĝ ýöûř ĝàɱèš àřè ɱîššîñĝ",
+  "manager.media_fill.off": "{source} îš šŵîţçĥèđ öƒƒ.  Ţûřñ îţ öñ ûñđèř Šèţţîñĝš > Ŀîƀřàřý > Ḿèđîà.",
+  "manager.media_fill.cant_reach": "Çöûŀđñ'ţ řèàçĥ {source}",
   "manager.media_fill.title_several": "Đöŵñŀöàđ Ḿîššîñĝ Ḿèđîà",
   "manager.media_fill.unmatched": {
     "one": "1 îš ñöţ ɱàţçĥèđ ţö ṼÞŠ, šö ñöţĥîñĝ çàñ ƀè ŀööķèđ ûþ ƒöř îţ",
@@ -2247,24 +2259,10 @@
   "manager.ext_mark.tip": "Ûñöƒƒîçîàŀ, ƒřöɱ {name}",
   "manager.ext_page.list_failed": "Çöûŀđ ñöţ řèàđ ţĥèɱ",
   "manager.ext_page.action_opens": "{name}…",
-  "manager.ext_page.fill_ask": {
-    "one": "Ĝèţ ɱèđîà ƒöř 1 ĝàɱè ƒřöɱ “{name}”",
-    "other": "Ĝèţ ɱèđîà ƒöř {count:n} ĝàɱèš ƒřöɱ “{name}”"
-  },
-  "manager.ext_page.fill_detail": "Ýöû çàñ ûñđö îţ",
-  "manager.ext_page.fill_get": {
-    "one": "Ĝèţ Ḿèđîà ƒöř 1 Ĝàɱè",
-    "other": "Ĝèţ Ḿèđîà ƒöř {count:n} Ĝàɱèš"
-  },
-  "manager.ext_page.fill_kind": {
-    "one": "{kind} ƒöř 1 ĝàɱè",
-    "other": "{kind} ƒöř {count:n} ĝàɱèš"
-  },
-  "manager.ext_page.fill_label": "Ƒîŀŀ Ḿîššîñĝ Ḿèđîà",
-  "manager.ext_page.fill_label_for": "Ƒîŀŀ Ḿîššîñĝ Ḿèđîà ƒřöɱ {name}",
-  "manager.ext_page.fill_off": "{name} îš šŵîţçĥèđ öƒƒ.  Ţûřñ îţ öñ ûñđèř Šèţţîñĝš > Ŀîƀřàřý > Ḿèđîà.",
-  "manager.ext_page.fill_setup": "{name} ñèèđš šèţûþ ƀèƒöřè îţ çàñ ƒîŀŀ àñýţĥîñĝ",
-  "manager.ext_page.fill_none": "{name} ĥàš ñöţĥîñĝ ƒöř ţĥè ĝàɱèš ɱîššîñĝ ɱèđîà",
+  "manager.ext_page.fill_label": "Đöŵñŀöàđ Ḿîššîñĝ Ḿèđîà…",
+  "manager.ext_page.fill_label_for": "Đöŵñŀöàđ Ḿîššîñĝ Ḿèđîà ƒřöɱ {name}…",
+  "manager.ext_page.copy_label": "Çöþý Ḿîššîñĝ Ḿèđîà…",
+  "manager.ext_page.copy_label_for": "Çöþý Ḿîššîñĝ Ḿèđîà ƒřöɱ {name}…",
   "manager.ext_page.also_and": "{head} àñđ {last}",
   "manager.ext_page.also_both": "{plus}, àñđ îñ {menu}",
   "manager.ext_page.also_in": "Àŀšö îñ {where}",
@@ -2345,6 +2343,7 @@
   "manager.extensions.updates": "Ûþđàţèš",
   "manager.extensions.made_for": "Ḿàđè Ƒöř",
   "manager.extensions.made_for_value": "ṼÞîñƑÈ {version} àñđ ñèŵèř",
+  "manager.extensions.about": "Àƀöûţ {name}",
   "manager.extensions.reach": "Ŵĥàţ Îţ Çàñ Đö",
   "manager.extensions.reach_listed": "Řèþöřţèđ ƀý îţš àûţĥöř. Îţ'š öñ ţĥè ṼÞîñƑÈ Èẋţèñšîöñ Ŀîšţ.",
   "manager.extensions.shipped_foot": "Çöɱèš ŵîţĥ ṼÞîñƑÈ. Ţûřñ îţ öƒƒ îƒ ýöû đöñ'ţ ûšè îţ.",
@@ -2993,7 +2992,7 @@
   "manager.jobs.detail": "Đèţàîŀ",
   "manager.jobs.kind.spreadsheet_download": "Đöŵñŀöàđ ţĥè ṼÞŠ Đàţàƀàšè",
   "manager.jobs.kind.device_send": "Šèñđ Ĝàɱèš ţö à Đèṽîçè",
-  "manager.jobs.kind.library_media_fill": "Ƒîŀŀ Îñ Ḿîššîñĝ Ḿèđîà",
+  "manager.jobs.kind.library_media_fill": "Đöŵñŀöàđ Ḿîššîñĝ Ḿèđîà",
   "manager.jobs.kind.library_media_update": "Ûþđàţè Ḿèđîà",
   "manager.jobs.kind.library_media_sync": "Šýñç Ḿèđîà",
   "manager.jobs.kind.library_media_look": "Çĥèçķ Ḿèđîà ƒöř Çĥàñĝèš",
@@ -4706,6 +4705,8 @@
   "manager.settings.heading_sources": "Šöûřçèš",
   "manager.settings.sources_intro": "Ḿèđîà çöɱèš ƒřöɱ ţĥè ƒîřšţ šöûřçè ţĥàţ ĥàš îţ",
   "manager.settings.sources_needs_setup": "Ñèèđš Šèţûþ",
+  "manager.settings.sources_needs_key": "Ñèèđš à Ķèý",
+  "manager.settings.sources_enter_key": "Èñţèř à Ķèý",
   "manager.settings.sources_cant_reach": "Çàñ'ţ Řèàçĥ",
   "manager.settings.sources_no_folders": "Ñö ƒöŀđèřš ýèţ",
   "manager.settings.sources_folder_missing": "Ƒöŀđèř Ñöţ Ƒöûñđ",
@@ -6368,6 +6369,8 @@
   "error.extensions.pane_tier": "{display}'š þàñè ƒöř {id}: {what} ĥàš ţĥè ţîèř {tier}. Ķñöŵñ: {drawn}.",
   "error.extensions.pane_looks": "{display}'š þàñè ƒöř {id}: {what} ĥàš à ţîèř ƀûţ îš ñöţ à šţàţè",
   "error.extensions.pane_own": "{display}'š þàñè ƒöř {id}: {what} ĥàš šàýš, ķèýš öř þîçţûřè, ñöţ ƒöř ţĥîš ķîñđ",
+  "error.extensions.pane_line_link": "{display}'š þàñè ƒöř {id}: {what} îš à ŀîñķ ţĥàţ ñàɱèš èîţĥèř à ŵèƀ àđđřèšš îñ ţö öř à ĵöƀ îñ ĵöƀ, öñè öƒ ţĥèɱ",
+  "error.extensions.pane_line_own": "{display}'š þàñè ƒöř {id}: {what} öƒ ţĥè ķîñđ {kind} ĥöŀđš šöɱèţĥîñĝ îţ đöèš ñöţ đřàŵ",
   "error.extensions.pane_link": "{display}'š þàñè ƒöř {id}: {what} îš à ŀîñķ ŵĥöšè ţö îš ñöţ à ŵèƀ àđđřèšš",
   "error.extensions.pane_field": "{display}'š þàñè ƒöř {id}: {what} ĥàš ţýþè {kind}; đřàŵñ ţýþèš: {drawn}",
   "error.extensions.pane_choices": "{display}'š þàñè ƒöř {id}: {what} ĥàš ţĥè ţýþè {kind} àñđ ñö çĥöîçèš",
@@ -6607,7 +6610,7 @@
   "error.library_folders.nowhere_to_create": "Ñö ŀîƀřàřý ƒöŀđèř çàñ ƀè ŵřîţţèñ ţö. Àđđ öñè, öř çĥèçķ ţĥàţ ţĥè öñèš ýöû ĥàṽè àřè řèàçĥàƀŀè.",
   "error.library_folders.single_game": "{name} îš à šîñĝŀè ĝàɱè ƒöŀđèř, ŵîţĥ ñö řööɱ ƒöř à ñèŵ ĝàɱè",
   "error.media_fill.busy": "Ḿèđîà îš àŀřèàđý ƀèîñĝ đöŵñŀöàđèđ",
-  "error.media_fill.nothing_from_source": "Ţĥàţ šöûřçè ĥàš ñöţĥîñĝ ţö ƒîŀŀ řîĝĥţ ñöŵ",
+  "error.media_fill.nothing_from_source": "Ţĥàţ šöûřçè ĥàš ñöţĥîñĝ ýöûř ĝàɱèš àřè ɱîššîñĝ",
   "error.media_look.busy": "Ḿèđîà îš àŀřèàđý ƀèîñĝ çĥèçķèđ",
   "error.media_fill.recording": "À řèçöřđîñĝ îš řûññîñĝ",
   "error.media_update.busy": "Ḿèđîà îš àŀřèàđý ƀèîñĝ ûþđàţèđ",
@@ -6870,6 +6873,8 @@
   "extension.reason.manifest_bad_author": "Îţš ɱàñîƒèšţ àûţĥöř ɱûšţ ƀè 1 ţö 60 çĥàřàçţèřš",
   "extension.reason.manifest_bad_version": "Îţš ɱàñîƒèšţ ṽèřšîöñ ɱûšţ šţàřţ ŵîţĥ à ñûɱƀèř àñđ ƀè àţ ɱöšţ 40 çĥàřàçţèřš",
   "extension.reason.manifest_bad_home": "Îţš ɱàñîƒèšţ ĥöɱè ɱûšţ ƀè à ŵèƀ àđđřèšš šţàřţîñĝ ŵîţĥ ĥţţþš:// öř ĥţţþ://",
+  "extension.reason.manifest_bad_about": "Îţš ɱàñîƒèšţ àƀöûţ ɱûšţ ƀè öñè ŀîñè öƒ àţ ɱöšţ 12 ŵöřđš",
+  "extension.reason.manifest_bad_site": "Îţš ɱàñîƒèšţ àƀöûţ_šîţè ɱûšţ ƀè à ŵèƀ àđđřèšš šţàřţîñĝ ŵîţĥ ĥţţþš:// öř ĥţţþ://",
   "extension.reason.manifest_bad_source": "Îţš ɱàñîƒèšţ šöûřçè ɱûšţ ƀè à řèþöšîţöřý, ŀîķè ĥţţþš://ĝîţĥûƀ.çöɱ/öŵñèř/řèþö",
   "extension.reason.manifest_bad_picture": "Îţš ɱàñîƒèšţ þîçţûřè ɱûšţ ƀè àñ îɱàĝè ƒîŀè îñšîđè îţš öŵñ ƒöŀđèř (ûšè /)",
   "extension.reason.manifest_names_another": "Îţš ɱàñîƒèšţ çàŀŀš îţ {name}, šö îţš ƒöŀđèř ĥàš ţö ƀè çàŀŀèđ ţĥàţ ţöö",
@@ -7467,7 +7472,7 @@
   "said.spreadsheet_download": "Đöŵñŀöàđîñĝ ţĥè šþřèàđšĥèèţ",
   "said.finding_tables": "Ƒîñđîñĝ ţàƀŀèš",
   "said.game_sent": "Šèñţ {game}",
-  "said.media_sync_fetch": "Ĝèţţîñĝ ţĥè ƒîŀèš ýöû çĥöšè",
+  "said.media_sync_fetch": "Đöŵñŀöàđîñĝ {done} öƒ {total}",
   "said.media_fetch": "Đöŵñŀöàđîñĝ ɱèđîà ƒöř {game}",
   "said.media_fill.busy": "{source} îš ƀûšý. Çàřřýîñĝ öñ îñ {minutes:n} ɱîñ.",
   "said.media_fetch_paced": "Đöŵñŀöàđîñĝ ɱèđîà ƒöř {game}. {pace}",
@@ -7501,8 +7506,8 @@
     "other": "{count:n} ĝàɱèš, {updated:n} řèþŀàçèđ, {failed:n} ƒàîŀèđ"
   },
   "said.job_media_synced": {
-    "one": "{count:n} ĝàɱè, {updated:n} ƒîŀèš šàṽèđ, {skipped:n} ŀèƒţ, {failed:n} ƒàîŀèđ",
-    "other": "{count:n} ĝàɱèš, {updated:n} ƒîŀèš šàṽèđ, {skipped:n} ŀèƒţ, {failed:n} ƒàîŀèđ"
+    "one": "{count:n} ĝàɱè, {added:n} àđđèđ, {replaced:n} řèþŀàçèđ",
+    "other": "{count:n} ĝàɱèš, {added:n} àđđèđ, {replaced:n} řèþŀàçèđ"
   },
   "said.job_media_looked": {
     "one": "{count:n} ĝàɱè çĥèçķèđ, {found:n} ñèŵèř, {unread:n} ñöţ řèàđ",
@@ -7633,6 +7638,7 @@
   "said.why.undeclared_at": "{host} îš ñöţ à þŀàçè ţĥîš šöûřçè đöŵñŀöàđš ƒřöɱ",
   "said.source.unreachable": "{source} çàññöţ ƀè řèàçĥèđ",
   "said.source.needs_setup": "{source} ñèèđš šèţţîñĝ ûþ",
+  "said.source.needs_key": "{source} ñèèđš à ķèý",
   "said.source.busy": "{source} îš ƀûšý. Ţřý àĝàîñ îñ {minutes:n} ɱîñ.",
   "said.source.no_folders": "{source} ĥàš ñö ƒöŀđèřš ýèţ",
   "said.source.folder_not_found": "{source} çàññöţ ƒîñđ îţš ƒöŀđèřš",
@@ -7773,6 +7779,7 @@
   "word.library_folder": "Ŀîƀřàřý Ƒöŀđèř",
   "word.links": "Ŀîñķš",
   "word.help": "Ĥèŀþ",
+  "word.website": "Ŵèƀšîţè",
   "word.source_code": "Šöûřçè Çöđè",
   "word.make_active": "Ḿàķè Àçţîṽè",
   "word.change": "Çĥàñĝè",
@@ -8262,6 +8269,10 @@
   "media_update.section.left": "Ŀèƒţ àš îţ ŵàš",
   "media_sync.section.synced": "Šýñçèđ",
   "media_sync.section.left": "Ŀèƒţ àš îţ ŵàš",
+  "media_sync.note.replaced": "{kind} řèþŀàçèđ",
+  "media_sync.left.gone": "Îţš ƒöŀđèř îš ĝöñè",
+  "media_sync.left.changed": "Çĥàñĝèđ šîñçè ţĥè ŀîšţ ŵàš šèñţ",
+  "media_sync.left.unusable": "Ţĥè ƒîŀè çöûŀđ ñöţ ƀè ûšèđ",
   "scan.section.gone": "Ĝöñè",
   "scan.section.new": "Ñèŵ",
   "tools.get.ready": "Řèàđý ţö ûšè",

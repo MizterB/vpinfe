@@ -23,12 +23,15 @@ from typing import TYPE_CHECKING, Any
 
 from common.i18n import t
 
+from . import reach
 from .contract import ContractError
 from .hardware import HARDWARE
 from .library_collections import COLLECTIONS
 from .offered import Offered
 
 if TYPE_CHECKING:
+    from common.runtime import jobs
+
     from .context import ExtensionFiles
 
 logger = logging.getLogger("vpinfe.common.extensions.games")
@@ -539,6 +542,66 @@ class ExtensionGames(Offered):
         if found is None:
             raise ContractError(f"{self._name} has no source {source!r} to sync from")
         return media_sync.apply(token, plan, found.id)
+
+    def sync_unsent(self, token: str) -> int:
+        """How many games the library holds that the list `sync_scan` answered with `token` did
+        not carry, apart from Private games and those left out for a reason."""
+        self._needs(GAMES_READ)
+        from common.games import media_sync
+
+        return media_sync.unsent(token)
+
+    def sync_job(self, work: Callable[[jobs.Job], object], *, title: str = "",
+                 started_by: str = "person") -> jobs.Job:
+        """Run `work` on its own thread as the library's one media sync, so Jobs lists it,
+        Stop ends it after the unit in hand and Undo takes back what `sync_apply` wrote inside
+        it. `title` is what Jobs calls it; `started_by` is `"person"` or `"schedule"`. A job
+        with no item at its end that did not fail is dropped unlisted. Raises JobBusyError
+        where other media work is running."""
+        self._needs(GAMES_WRITE)
+        from common.runtime import jobs as registry
+
+        def run(job: registry.Job) -> object:
+            job.quiet_if_empty = True
+            returned = work(job)
+            return job.result if returned is None else returned
+
+        mark = reach.current()
+        return registry.submit(
+            registry.KIND_MEDIA_SYNC, reach.carried(run), stoppable=True,
+            title=str(title or ""), tier=mark.tier if mark is not None else reach.LIBRARY,
+            stop_link=f"/api/v1/ext/{self._name}/jobs/{registry.KIND_MEDIA_SYNC}/stop",
+            extension=self._name,
+            started_by=started_by if started_by in (registry.BY_PERSON, registry.BY_SCHEDULE)
+            else registry.BY_PERSON)
+
+    def sync_undoable(self, job_id: str) -> bool:
+        """Whether `job_id` is a sync this extension started that Undo can still take back:
+        it has finished, placed files, and has not been undone."""
+        self._needs(GAMES_READ)
+        from common.games import media_journal
+
+        return (self._own_sync(job_id) and media_journal.has_journal(job_id)
+                and media_journal.undone(job_id) is None)
+
+    def sync_undo(self, job_id: str) -> dict[str, int]:
+        """Take back what the sync `job_id` placed, as Undo on the Jobs page does: files it
+        added are removed, files it replaced are put back, and a file that has changed since
+        is left as it is. Answers `{"put_back", "left"}`. Raises for a job that is not one of
+        this extension's syncs, or is running or already undone."""
+        self._needs(GAMES_WRITE)
+        from common.games import media_undo
+
+        if not self._own_sync(job_id):
+            raise ContractError(f"{self._name} has no sync {job_id!r} to undo")
+        return media_undo.undo(job_id)
+
+    def _own_sync(self, job_id: str) -> bool:
+        from common.runtime import jobs as registry
+
+        found = registry.get(str(job_id or ""))
+        return (found is not None and found.kind == registry.KIND_MEDIA_SYNC
+                and found.extension == self._name)
 
     def sync_known(self, token: str) -> bool:
         """Whether a scan is still remembered, so a plan can be applied after a restart."""

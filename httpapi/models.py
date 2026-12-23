@@ -3103,8 +3103,9 @@ class MediaSource(ApiModel):
     switch, and `versions` that it names the version of what it lists. `folders` says it reads
     folders on this device, so its offers carry a key and not an address. `catalog` says core
     fetches its files, and so its place in the list is the order it is asked in; `status` is
-    `ready`, `needs_setup`, `no_folders`, `folder_not_found` or `unreachable`, with `notice`
-    the sentence that says why. `contributor` is the extension that contributed it even
+    `ready`, `needs_setup`, `needs_key`, `no_folders`, `folder_not_found` or `unreachable`,
+    with `notice` the sentence that says why and, for `needs_key`, `key_setting` the setting of
+    its extension that holds the key. `contributor` is the extension that contributed it even
     where it comes with VPinFE. `fillable_games` is how many games already in the library
     lack a file this source would fill the slot with, counted from what it holds now."""
 
@@ -3123,6 +3124,7 @@ class MediaSource(ApiModel):
     notice: str = ""
     folders: bool = False
     fillable_games: int = 0
+    key_setting: str = ""
 
 
 class MediaSourceList(ApiModel):
@@ -3138,19 +3140,28 @@ class MediaSourceChanges(ApiModel):
 
 
 class MediaFillKind(ApiModel):
-    """One kind of media a fill would get, and how many games it is for."""
+    """One kind of media a source gives: the games `missing` it, and how many of those the
+    source has a file for (`available`)."""
 
     kind: str
-    games: int
+    missing: int
+    available: int
 
 
 class MediaFillPlan(ApiModel):
-    """What filling from one source would get: the `games` it is for, the `files` it
-    would place, and the games under each kind."""
+    """What filling from one source would get: the library's `games`, the `files` it would
+    place, the games nothing can be looked up for (`unmatched`), and each kind."""
 
     games: int
     files: int
+    unmatched: int
     kinds: list[MediaFillKind]
+
+
+class MediaSourceFillRequest(ApiModel):
+    """`kinds` limits the fill to those kinds; none sent is every kind the source has."""
+
+    kinds: list[str] | None = None
 
 
 class WheelSetList(ApiModel):

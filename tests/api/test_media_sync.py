@@ -9,10 +9,13 @@ import hashlib
 import json
 import os
 import pathlib
+import time
 from types import SimpleNamespace
 from unittest.mock import patch
 
 from common import service_errors
+from common.extensions.contract import ContractError
+from common.extensions.games import ExtensionGames
 from common.games import media_fill, media_journal, media_sync, media_undo
 from common.online import sources
 from common.runtime import jobs
@@ -80,6 +83,115 @@ class SyncCase(UndoCase):
 
     def results(self, done: dict) -> dict[int, str]:
         return {one["n"]: one["result"] for one in done["items"]}
+
+
+class InsideAnExtensionsJobTests(SyncCase):
+    def games(self) -> ExtensionGames:
+        return ExtensionGames("vpxmedia", ("games:read", "games:write"), SimpleNamespace())
+
+    def run_job(self, work) -> jobs.Job:
+        started = self.games().sync_job(work, title="Sync with VPXMedia", started_by="schedule")
+        for _ in range(500):
+            if not jobs.active(jobs.KIND_MEDIA_SYNC):
+                break
+            time.sleep(0.01)
+        found = jobs.get(started.id)
+        return found if found is not None else started
+
+    def test_the_plan_is_written_inside_the_job_the_extension_started(self) -> None:
+        scan = self.scan()
+        plan = [self.item(1, "GameInfo", "add", b"flyer"),
+                self.item(2, "Wheel", "replace", b"newer", replaces=("(Wheel) Taxi.png",))]
+        seen: dict[str, str] = {}
+
+        def work(job: jobs.Job) -> None:
+            seen["job"] = self.sync(scan, plan)["job"]
+
+        done = self.run_job(work)
+
+        self.assertEqual(seen["job"], done.id)
+        self.assertEqual(done.title, "Sync with VPXMedia")
+        self.assertEqual(done.started_by, {"by": "schedule"})
+        self.assertEqual(done.result, {"games": 1, "added": 1, "replaced": 1,
+                                       "skipped": 0, "failed": 0})
+        self.assertEqual(done.detail, "1 game, 1 added, 1 replaced")
+        self.assertTrue(media_journal.has_journal(done.id))
+        self.assertEqual([one["note"] for one in done.items], [["Flyer", "Wheel replaced"]])
+
+    def test_a_run_that_found_nothing_is_not_listed(self) -> None:
+        done = self.run_job(lambda job: None)
+
+        self.assertNotIn(done.id, [one.id for one in jobs.recent()])
+        self.assertEqual(jobs.active(jobs.KIND_MEDIA_SYNC), [])
+
+    def test_a_run_that_left_a_game_out_or_failed_is_listed(self) -> None:
+        def left(job: jobs.Job) -> None:
+            job.add_item("game", "Taxi", state=jobs.ITEM_SKIPPED, note="too many files")
+
+        def fails(job: jobs.Job) -> None:
+            raise RuntimeError("VPXMedia didn't accept this key")
+
+        listed = self.run_job(left)
+        with self.assertLogs(level="ERROR"):
+            broke = self.run_job(fails)
+
+        self.assertIn(listed.id, [one.id for one in jobs.recent()])
+        self.assertEqual((broke.state, broke.error),
+                         (jobs.FAILED, "VPXMedia didn't accept this key"))
+
+    def test_a_choice_that_could_not_be_used_is_listed_with_its_game(self) -> None:
+        scan = self.scan()
+        plan = [self.item(1, "GameInfo", "add", b"flyer", table="Gone Table")]
+        first = self.item(2, "GameInfo", "add", b"flyer")
+        self.broken.add(first["url"])
+
+        done = self.run_job(lambda job: self.sync(scan, plan + [first]))
+
+        self.assertIn(done.id, [one.id for one in jobs.recent()])
+        self.assertEqual([(one["name"], one["state"]) for one in done.items],
+                         [("Gone Table", jobs.ITEM_SKIPPED), (NAME, jobs.ITEM_FAILED)])
+        self.assertEqual(done.items[0]["note"], "Changed since the list was sent")
+
+    def test_the_extension_needs_the_games_scopes(self) -> None:
+        with self.assertRaises(ContractError):
+            ExtensionGames("vpxmedia", ("games:read",), SimpleNamespace()).sync_job(
+                lambda job: None)
+
+    def test_a_sync_is_refused_while_other_media_work_runs(self) -> None:
+        with jobs.track(jobs.KIND_MEDIA_FILL), self.assertRaises(jobs.JobBusyError):
+            self.games().sync_job(lambda job: None)
+
+
+class GamesTheListLeftOutTests(SyncCase):
+    def add(self, name: str) -> None:
+        write_game(self.library, name, vpx=True, info={
+            "Info": {"Title": name}, "vpinfe": {"schema": 2, "game_id": f"id-{name}"}})
+
+    def test_a_game_added_since_is_counted(self) -> None:
+        scan = self.scan()
+        self.assertEqual(media_sync.unsent(scan.token), 0)
+
+        self.add("Other")
+
+        self.assertEqual(media_sync.unsent(scan.token), 1)
+
+    def test_a_private_game_and_a_game_left_out_for_a_reason_are_not(self) -> None:
+        scan = self.scan()
+        self.secret()
+        self.add("Other")
+        with patch.object(media_sync, "MAX_FILES", 0):
+            again = self.scan()
+        self.assertEqual(media_sync.unsent(again.token), 0)
+
+        self.add("Third")
+        self.assertEqual(media_sync.unsent(scan.token), 2)
+        self.assertEqual(media_sync.unsent(again.token), 1)
+
+    def test_a_list_no_longer_remembered_counts_none(self) -> None:
+        self.assertEqual(media_sync.unsent("0" * 32), 0)
+
+    def test_a_list_is_kept_longer_than_the_longest_schedule(self) -> None:
+        self.assertGreater(media_sync._KEPT_DAYS, 28)
 
 
 class WhatIsSentTests(SyncCase):

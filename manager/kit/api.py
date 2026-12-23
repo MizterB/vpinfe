@@ -1947,13 +1947,15 @@ class ApiClient:
             "slots": [{"game_id": game_id, "kind": kind} for game_id, kind in slots]})
 
     def fill_plan(self, source_id: str) -> dict:
-        """What filling from one source would get: `games`, `files` and `kinds`."""
+        """What filling from one source would get: `games`, `files`, `unmatched` and each
+        kind's `missing` and `available`."""
         return self._get(f"/media-sources/{quote(source_id, safe='')}/fill", _LIBRARY_TIMEOUT)
 
-    def fill_from_source(self, source_id: str) -> dict:
-        """Fill every empty slot one source has a file for. Returns the job to watch."""
-        return self._post(f"/media-sources/{quote(source_id, safe='')}/fill", {},
-                          _LIBRARY_TIMEOUT)
+    def fill_from_source(self, source_id: str, kinds: list[str] | None = None) -> dict:
+        """Fill every empty slot one source has a file for, of `kinds` where given. Returns
+        the job to watch."""
+        return self._post(f"/media-sources/{quote(source_id, safe='')}/fill",
+                          {"kinds": kinds}, _LIBRARY_TIMEOUT)
 
     def update_media(self, game_id: str | None = None, confirmed: bool = False) -> dict:
         """Update the changed files of one game, or of the library. Returns the job."""

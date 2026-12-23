@@ -23,7 +23,6 @@ from common.extensions.context import IN_PANEL
 from common.failures import why
 from common.i18n import t
 from common.media.media_specs import media_family, media_label_map
-from common.online import sources as source_registry
 from common.security import accepted
 from manager.extensions import ext_action, ext_mark
 from manager.kit import confirm, deeplink, folder_picker, offload, panel, verbs
@@ -34,6 +33,11 @@ from manager.security import accept
 # The Extensions grid's saved views, and the one that lists what is not installed.
 LIST_SCOPE = "manager.extensions.columns"
 AVAILABLE_VIEW = "manager.view.extensions_available"
+
+# The rail key of an extension's Settings, and the page state that puts the cursor in one of
+# its fields once: a need that opens a setting sets both.
+SETTINGS_RAIL = "extension_settings"
+FOCUS_FIELD = "focus_field"
 
 STATE_WORDS = {host.FAILED: "manager.ext_page.failed",
                host.DISABLED: "manager.ext_page.stopped"}
@@ -46,6 +50,12 @@ def address(name: str, section: str = "") -> str:
     if section:
         where["section"] = deeplink.SECTION_PREFIX + section
     return "/manager?" + deeplink.query(where)
+
+
+def settings_address(name: str) -> str:
+    """Where one extension's Settings are, for a link from anywhere in the Manager."""
+    return "/manager?" + deeplink.query(
+        {"view": "extensions", "extension": name, "section": SETTINGS_RAIL})
 
 
 async def read(extension: dict) -> dict[str, Any]:
@@ -123,13 +133,14 @@ def enabled_row(extension: dict, refill: Callable[[], None]) -> tuple[Any, ...]:
 
 
 def settings_entries(extension: dict, settings: dict[str, Any],
-                     refill: Callable[[], None]) -> list[tuple[Any, ...]]:
-    """What the extension is set to, from what `read` found."""
+                     refill: Callable[[], None], focus: str = "") -> list[tuple[Any, ...]]:
+    """What the extension is set to, from what `read` found, with the cursor in the field
+    `focus` names."""
     name = str(extension.get("name") or "")
     running = extension.get("state") == host.LOADED
     surfaces = dict(extension.get("surfaces") or {})
     entries = setting_rows(ApiClient(), f"/ext/{name}{surfaces.get('settings', '')}",
-                           settings, refill)
+                           settings, refill, focus)
     if extension.get("has_settings") and not running and not cannot_run(extension):
         entries.append(panel.note(t("manager.ext_page.settings_when_running")))
     return entries
@@ -153,7 +164,7 @@ def unplaced(extension: dict) -> list[dict]:
         return []
     only = line_only(extension) | panel_list_adds(extension)
     return [one for one in extension.get("actions") or []
-            if not one.get("section") and one.get("key") not in only]
+            if not one.get("section") and not one.get("hidden") and one.get("key") not in only]
 
 
 def panel_list_adds(extension: dict) -> set[str]:
@@ -167,7 +178,8 @@ def placed(extension: dict, section: str) -> list[dict]:
     """The actions the author put in one section."""
     if extension.get("state") != host.LOADED:
         return []
-    return [one for one in extension.get("actions") or [] if one.get("section") == section]
+    return [one for one in extension.get("actions") or []
+            if one.get("section") == section and not one.get("hidden")]
 
 
 def fillers(extension: dict) -> list[dict]:
@@ -182,7 +194,15 @@ def unlisted_fillers(extension: dict) -> list[dict]:
     with its own buttons."""
     if any(one.get("area") == IN_PANEL for one in extension.get("lists") or []):
         return []
+    if any(one.get("fills") for one in extension.get("sections") or []):
+        return []
     return fillers(extension)
+
+
+def section_fillers(extension: dict, section: dict) -> list[dict]:
+    """The fill lines core draws at the top of `section`, where the extension put them
+    there."""
+    return fillers(extension) if section.get("fills") else []
 
 
 def action_entries(extension: dict, refill: Callable[[], None],
@@ -197,69 +217,23 @@ def action_entries(extension: dict, refill: Callable[[], None],
                                               refill, fills, state))]
 
 
-async def _nothing_to_fill(source: dict) -> str:
-    """Why a fill from the source would get nothing, in words for the person, or "" when it
-    would. An unreadable answer is "" too, so the fill itself says what went wrong."""
-    try:
-        listed = await offload.io(ApiClient().media_sources, True)
-    except Exception:  # noqa: BLE001 - the fill reports its own failure
-        return ""
-    found = next((one for one in listed if one.get("id") == source["id"]), None)
-    if found is None:
-        return ""
-    name = str(source["name"])
-    if not found.get("enabled", True):
-        return t("manager.ext_page.fill_off", name=name)
-    if found.get("status") != source_registry.READY:
-        return t("manager.ext_page.fill_setup", name=name)
-    if not int(found.get("fillable_games") or 0):
-        return t("manager.ext_page.fill_none", name=name)
-    return ""
-
-
 def fill_label(source: dict, among: list[dict]) -> str:
-    """What filling from `source` is called: named by it where there are several."""
-    return t("manager.ext_page.fill_label") if len(among) == 1 else \
-        t("manager.ext_page.fill_label_for", name=str(source["name"]))
+    """What filling from `source` is called: named by it where there are several, and Copy
+    for a source that copies files from folders."""
+    key = "copy" if source.get("copies") else "fill"
+    return t(f"manager.ext_page.{key}_label") if len(among) == 1 else \
+        t(f"manager.ext_page.{key}_label_for", name=str(source["name"]))
 
 
 @on_page
 async def fill(source: dict, state: dict[str, Any]) -> None:
-    """Get everything games are missing from `source`, or say why there is nothing to get."""
+    """Open the choice of what to get from `source`, or say why there is nothing to get."""
     from manager.library import media_fill
 
-    if said := await _nothing_to_fill(source):
-        ui.notify(said, type="info")
-        return
-    try:
-        plan = await offload.io(ApiClient().fill_plan, str(source["id"]))
-    except Exception as exc:  # noqa: BLE001 - said, and nothing was fetched
-        ui.notify(t("manager.media_fill.read_failed"), caption=why(exc), type="warning")
-        return
-    if not int(plan.get("games") or 0):
-        ui.notify(t("manager.ext_page.fill_none", name=str(source["name"])), type="info")
-        return
-    if not await _agreed_to_fill(source, plan):
-        return
-    await media_fill.get(lambda: ApiClient().fill_from_source(str(source["id"])), state,
-                         lambda: None)
+    await media_fill.ask_source(source, state)
 
 
-async def _agreed_to_fill(source: dict, plan: dict) -> bool:
-    """Say what the fill will get, by kind, and wait for the yes."""
-    games = int(plan.get("games") or 0)
-    labels = media_label_map()
-    order = {kind: place for place, kind in enumerate(labels)}
-    kinds = sorted(plan.get("kinds") or [], key=lambda one: order.get(str(one["kind"]), len(order)))
-    lines = [t("manager.ext_page.fill_kind", kind=labels.get(str(one["kind"]), str(one["kind"])),
-               count=int(one["games"])) for one in kinds]
-    return await confirm.ask(
-        t("manager.ext_page.fill_ask", name=str(source["name"]), count=games),
-        detail=t("manager.ext_page.fill_detail"), lines=lines,
-        confirm=t("manager.ext_page.fill_get", count=games), icon=verbs.FETCH, danger=False)
-
-
-def _fill_line(source: dict, among: list[dict], state: dict[str, Any]) -> None:
+def _fill_line(source: dict, among: list[dict], state: dict[str, Any], help_: str = "") -> None:
     async def run(_event: Any = None) -> None:
         await fill(source, state)
 
@@ -268,6 +242,8 @@ def _fill_line(source: dict, among: list[dict], state: dict[str, Any]) -> None:
         ui.icon(verbs.FETCH).classes("manager-act-icon")
         with ui.element("div").classes("min-w-0"):
             ui.label(fill_label(source, among)).classes("manager-act-name")
+            if help_:
+                ui.label(help_).classes("manager-act-does")
 
 
 def origin_chip(extension: dict) -> Callable[[], None] | None:
@@ -538,7 +514,7 @@ def finding(line: str, detail: str,
 
 
 def setting_rows(client: Any, base: str, found: dict[str, Any],
-                  refill: Callable[[], None]) -> list[tuple[Any, ...]]:
+                  refill: Callable[[], None], focus: str = "") -> list[tuple[Any, ...]]:
     """What the extension is configured with, saved as each field is left."""
     if found.get("error"):
         return [panel.intro(t("manager.ext_page.list_failed"), hint=str(found["error"]))]
@@ -550,14 +526,14 @@ def setting_rows(client: Any, base: str, found: dict[str, Any],
         if not name:
             continue
         entries.append((str(field.get("label") or name),
-                        _control(client, base, name, field, found, refill)))
+                        _control(client, base, name, field, found, refill, name == focus)))
         if field.get("help"):
             entries.append(panel.note(str(field["help"])))
     return entries
 
 
 def _control(client: Any, base: str, key: str, field: dict, held: dict[str, Any],
-             refill: Callable[[], None]) -> Any:
+             refill: Callable[[], None], focus: bool = False) -> Any:
     """One setting, in the control its type asks for. A text field shows the extension's
     refusal under itself and keeps what was typed. A switch or a select has no place for
     one, so it says so in a notice and goes back to what is stored."""
@@ -579,7 +555,7 @@ def _control(client: Any, base: str, key: str, field: dict, held: dict[str, Any]
         found = await offload.io(client.ext_get, f"{base}/{quote(key, safe='')}/secret")
         return str((found or {}).get("value") or "")
 
-    return control(client, field, save, reveal=reveal)
+    return control(client, field, save, reveal=reveal, focus=focus)
 
 
 async def _stands(client: Any, base: str, held: dict[str, Any], key: str,
@@ -607,11 +583,13 @@ async def _stands(client: Any, base: str, held: dict[str, Any], key: str,
 
 
 def control(client: Any, field: dict, save: Callable[..., Awaitable[str]],
-            reveal: Callable[[], Awaitable[str]] | None = None) -> Any:
+            reveal: Callable[[], Awaitable[str]] | None = None, focus: bool = False) -> Any:
     """A field in the control its type asks for, wherever it is kept: `save(value)` writes
     it, and `save(value, under=True)` answers why it was refused where a text field can show
     that. A secret saves `None` for Clear, and `reveal` answers the saved one when its eye is
-    pressed. The same for a setting and for an account."""
+    pressed. The same for a setting and for an account. With `focus`, a box that takes typing
+    has the cursor in it once it is drawn."""
+    into = _autofocus if focus else None
     kind = str(field.get("type") or "string")
     value = field.get("value")
     key = str(field.get("key") or "")
@@ -630,13 +608,19 @@ def control(client: Any, field: dict, save: Callable[..., Awaitable[str]],
                             low=field.get("min"), high=field.get("max"),
                             unit=str(field.get("unit") or ""), on_leave=True)
     if kind == "path":
-        return _path_control(client, field, str(value or ""), lambda text: save(text, under=True))
+        return _path_control(client, field, str(value or ""), lambda text: save(text, under=True),
+                             into)
     if kind == "secret":
         return secret_control(label, bool(field.get("set")),
                                lambda typed: save(typed, under=True) if typed.strip() else None,
-                               lambda: save(None), reveal=reveal)
+                               lambda: save(None), reveal=reveal, on_control=into)
     return panel.field(str(value or ""), lambda typed: save(typed, under=True),
-                       refuses=True, placeholder=str(field.get("placeholder") or ""))
+                       refuses=True, placeholder=str(field.get("placeholder") or ""),
+                       on_control=into)
+
+
+def _autofocus(box: Any) -> None:
+    box.props("autofocus")
 
 
 def _figure(stored: Any) -> float | None:
@@ -649,7 +633,8 @@ def _figure(stored: Any) -> float | None:
 def secret_control(label: str, is_set: bool, save_typed: Callable[[str], Any],
                    clear: Callable[[], Awaitable[Any]],
                    detail: str = "", disabled: bool = False,
-                   reveal: Callable[[], Awaitable[str]] | None = None) -> Callable[[], None]:
+                   reveal: Callable[[], Awaitable[str]] | None = None,
+                   on_control: Callable[[Any], Any] | None = None) -> Callable[[], None]:
     """A saved secret is not in the page: the box starts empty and reads as dots where one is
     held, and `reveal` is asked for it only when the eye is pressed. Saving an empty box
     would clear it, so only a typed value is saved; Clear is the way to empty it, and asks
@@ -667,7 +652,7 @@ def secret_control(label: str, is_set: bool, save_typed: Callable[[str], Any],
             panel.field("", save_typed, refuses=True, secret=True, saved=is_set,
                         reveal=reveal if is_set else None,
                         placeholder=t("manager.ext_page.secret_not_set"),
-                        disabled=disabled)()
+                        disabled=disabled, on_control=on_control)()
             if is_set:
                 panel.action(t("manager.ext_page.clear"), forget, icon=verbs.CLEAR,
                              inline=True, hint=t("manager.ext_page.clear_hint"),
@@ -677,7 +662,8 @@ def secret_control(label: str, is_set: bool, save_typed: Callable[[str], Any],
 
 
 def _path_control(client: Any, field: dict, value: str,
-                  save_text: Callable[[str], Awaitable[str]]) -> Callable[[], None]:
+                  save_text: Callable[[str], Awaitable[str]],
+                  on_control: Callable[[Any], Any] | None = None) -> Callable[[], None]:
     """A path, saved when the field is left, and at once when Browse chose it. It is the
     settings page's own path field, so it sits in the row as the boxes beside it do."""
     wants = str(field.get("wants") or "dir")
@@ -686,7 +672,7 @@ def _path_control(client: Any, field: dict, value: str,
         return await folder_picker.pick_path(client.folders, current, kind=wants)
 
     return panel.field(value, save_text, refuses=True, browse=browsed,
-                       placeholder=str(field.get("placeholder") or ""))
+                       placeholder=str(field.get("placeholder") or ""), on_control=on_control)
 
 
 PAGES = {"games": "manager.section.games", "tables": "manager.section.tables",
@@ -717,7 +703,7 @@ def _and(names: list[str]) -> str:
 
 def action_lines(offered: list[dict], name: str, refill: Callable[[], None],
                  fills: list[dict] | None = None,
-                 state: dict[str, Any] | None = None) -> None:
+                 state: dict[str, Any] | None = None, fills_help: str = "") -> None:
     """One line for each action: its picture, its name, what it does. The whole line opens
     the dialog, and the panel is drawn again once it has run, since it may have changed
     what is shown beside it.
@@ -753,7 +739,7 @@ def action_lines(offered: list[dict], name: str, refill: Callable[[], None],
                     if also := also_in(action):
                         ui.label(also).classes("manager-act-also")
         for source in fills or []:
-            _fill_line(source, fills or [], state or {})
+            _fill_line(source, fills or [], state or {}, fills_help)
 
 
 # The rows of What It Can Do, outside VPinFE first, so what could matter most is read first.

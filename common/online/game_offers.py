@@ -80,7 +80,7 @@ def _ask_one(source: Source, kind: str, who: Mapping[str, Any]) -> KindOffers | 
         said = sources.passed_over(source)
         if said:
             # A source waiting for a key is not a source that failed.
-            return None if source.status() == sources.NEEDS_SETUP else KindOffers(kind, error=said)
+            return None if source.status() in sources.WAITING else KindOffers(kind, error=said)
         return KindOffers(kind, offers=sources.ask(
             source, kind, {key: who.get(key, "") for key in ("game_id", "vps_id", "name")}))
     except SourceGoneError:

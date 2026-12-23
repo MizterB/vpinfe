@@ -1168,6 +1168,18 @@
   "manager.media_fill.none_missing": "none missing",
   "manager.media_fill.nothing_missing": "Nothing selected is missing",
   "manager.media_fill.title": "Download missing media from “{source}”",
+  "manager.media_fill.title_copy": "Copy missing media from “{source}”",
+  "manager.media_fill.copy": {
+    "one": "Copy 1",
+    "other": "Copy {count:n}"
+  },
+  "manager.media_fill.copied": {
+    "one": "Copied 1 file",
+    "other": "Copied {count:n} files"
+  },
+  "manager.media_fill.nothing_from": "{source} has nothing your games are missing",
+  "manager.media_fill.off": "{source} is switched off.  Turn it on under Settings > Library > Media.",
+  "manager.media_fill.cant_reach": "Couldn't reach {source}",
   "manager.media_fill.title_several": "Download Missing Media",
   "manager.media_fill.unmatched": {
     "one": "1 is not matched to VPS, so nothing can be looked up for it",
@@ -2247,24 +2259,10 @@
   "manager.ext_mark.tip": "Unofficial, from {name}",
   "manager.ext_page.list_failed": "Could not read them",
   "manager.ext_page.action_opens": "{name}…",
-  "manager.ext_page.fill_ask": {
-    "one": "Get media for 1 game from “{name}”",
-    "other": "Get media for {count:n} games from “{name}”"
-  },
-  "manager.ext_page.fill_detail": "You can undo it",
-  "manager.ext_page.fill_get": {
-    "one": "Get Media for 1 Game",
-    "other": "Get Media for {count:n} Games"
-  },
-  "manager.ext_page.fill_kind": {
-    "one": "{kind} for 1 game",
-    "other": "{kind} for {count:n} games"
-  },
-  "manager.ext_page.fill_label": "Fill Missing Media",
-  "manager.ext_page.fill_label_for": "Fill Missing Media from {name}",
-  "manager.ext_page.fill_off": "{name} is switched off.  Turn it on under Settings > Library > Media.",
-  "manager.ext_page.fill_setup": "{name} needs setup before it can fill anything",
-  "manager.ext_page.fill_none": "{name} has nothing for the games missing media",
+  "manager.ext_page.fill_label": "Download Missing Media…",
+  "manager.ext_page.fill_label_for": "Download Missing Media from {name}…",
+  "manager.ext_page.copy_label": "Copy Missing Media…",
+  "manager.ext_page.copy_label_for": "Copy Missing Media from {name}…",
   "manager.ext_page.also_and": "{head} and {last}",
   "manager.ext_page.also_both": "{plus}, and in {menu}",
   "manager.ext_page.also_in": "Also in {where}",
@@ -2345,6 +2343,7 @@
   "manager.extensions.updates": "Updates",
   "manager.extensions.made_for": "Made For",
   "manager.extensions.made_for_value": "VPinFE {version} and newer",
+  "manager.extensions.about": "About {name}",
   "manager.extensions.reach": "What It Can Do",
   "manager.extensions.reach_listed": "Reported by its author. It's on the VPinFE Extension List.",
   "manager.extensions.shipped_foot": "Comes with VPinFE. Turn it off if you don't use it.",
@@ -2993,7 +2992,7 @@
   "manager.jobs.detail": "Detail",
   "manager.jobs.kind.spreadsheet_download": "Download the VPS Database",
   "manager.jobs.kind.device_send": "Send Games to a Device",
-  "manager.jobs.kind.library_media_fill": "Fill In Missing Media",
+  "manager.jobs.kind.library_media_fill": "Download Missing Media",
   "manager.jobs.kind.library_media_update": "Update Media",
   "manager.jobs.kind.library_media_sync": "Sync Media",
   "manager.jobs.kind.library_media_look": "Check Media for Changes",
@@ -4706,6 +4705,8 @@
   "manager.settings.heading_sources": "Sources",
   "manager.settings.sources_intro": "Media comes from the first source that has it",
   "manager.settings.sources_needs_setup": "Needs Setup",
+  "manager.settings.sources_needs_key": "Needs a Key",
+  "manager.settings.sources_enter_key": "Enter a Key",
   "manager.settings.sources_cant_reach": "Can't Reach",
   "manager.settings.sources_no_folders": "No folders yet",
   "manager.settings.sources_folder_missing": "Folder Not Found",
@@ -6368,6 +6369,8 @@
   "error.extensions.pane_tier": "{display}'s pane for {id}: {what} has the tier {tier}. Known: {drawn}.",
   "error.extensions.pane_looks": "{display}'s pane for {id}: {what} has a tier but is not a state",
   "error.extensions.pane_own": "{display}'s pane for {id}: {what} has says, keys or picture, not for this kind",
+  "error.extensions.pane_line_link": "{display}'s pane for {id}: {what} is a link that names either a web address in to or a job in job, one of them",
+  "error.extensions.pane_line_own": "{display}'s pane for {id}: {what} of the kind {kind} holds something it does not draw",
   "error.extensions.pane_link": "{display}'s pane for {id}: {what} is a link whose to is not a web address",
   "error.extensions.pane_field": "{display}'s pane for {id}: {what} has type {kind}; drawn types: {drawn}",
   "error.extensions.pane_choices": "{display}'s pane for {id}: {what} has the type {kind} and no choices",
@@ -6607,7 +6610,7 @@
   "error.library_folders.nowhere_to_create": "No library folder can be written to. Add one, or check that the ones you have are reachable.",
   "error.library_folders.single_game": "{name} is a single game folder, with no room for a new game",
   "error.media_fill.busy": "Media is already being downloaded",
-  "error.media_fill.nothing_from_source": "That source has nothing to fill right now",
+  "error.media_fill.nothing_from_source": "That source has nothing your games are missing",
   "error.media_look.busy": "Media is already being checked",
   "error.media_fill.recording": "A recording is running",
   "error.media_update.busy": "Media is already being updated",
@@ -6870,6 +6873,8 @@
   "extension.reason.manifest_bad_author": "Its manifest author must be 1 to 60 characters",
   "extension.reason.manifest_bad_version": "Its manifest version must start with a number and be at most 40 characters",
   "extension.reason.manifest_bad_home": "Its manifest home must be a web address starting with https:// or http://",
+  "extension.reason.manifest_bad_about": "Its manifest about must be one line of at most 12 words",
+  "extension.reason.manifest_bad_site": "Its manifest about_site must be a web address starting with https:// or http://",
   "extension.reason.manifest_bad_source": "Its manifest source must be a repository, like https://github.com/owner/repo",
   "extension.reason.manifest_bad_picture": "Its manifest picture must be an image file inside its own folder (use /)",
   "extension.reason.manifest_names_another": "Its manifest calls it {name}, so its folder has to be called that too",
@@ -7467,7 +7472,7 @@
   "said.spreadsheet_download": "Downloading the spreadsheet",
   "said.finding_tables": "Finding tables",
   "said.game_sent": "Sent {game}",
-  "said.media_sync_fetch": "Getting the files you chose",
+  "said.media_sync_fetch": "Downloading {done} of {total}",
   "said.media_fetch": "Downloading media for {game}",
   "said.media_fill.busy": "{source} is busy. Carrying on in {minutes:n} min.",
   "said.media_fetch_paced": "Downloading media for {game}. {pace}",
@@ -7501,8 +7506,8 @@
     "other": "{count:n} games, {updated:n} replaced, {failed:n} failed"
   },
   "said.job_media_synced": {
-    "one": "{count:n} game, {updated:n} files saved, {skipped:n} left, {failed:n} failed",
-    "other": "{count:n} games, {updated:n} files saved, {skipped:n} left, {failed:n} failed"
+    "one": "{count:n} game, {added:n} added, {replaced:n} replaced",
+    "other": "{count:n} games, {added:n} added, {replaced:n} replaced"
   },
   "said.job_media_looked": {
     "one": "{count:n} game checked, {found:n} newer, {unread:n} not read",
@@ -7633,6 +7638,7 @@
   "said.why.undeclared_at": "{host} is not a place this source downloads from",
   "said.source.unreachable": "{source} cannot be reached",
   "said.source.needs_setup": "{source} needs setting up",
+  "said.source.needs_key": "{source} needs a key",
   "said.source.busy": "{source} is busy. Try again in {minutes:n} min.",
   "said.source.no_folders": "{source} has no folders yet",
   "said.source.folder_not_found": "{source} cannot find its folders",
@@ -7773,6 +7779,7 @@
   "word.library_folder": "Library Folder",
   "word.links": "Links",
   "word.help": "Help",
+  "word.website": "Website",
   "word.source_code": "Source Code",
   "word.make_active": "Make Active",
   "word.change": "Change",
@@ -8262,6 +8269,10 @@
   "media_update.section.left": "Left as it was",
   "media_sync.section.synced": "Synced",
   "media_sync.section.left": "Left as it was",
+  "media_sync.note.replaced": "{kind} replaced",
+  "media_sync.left.gone": "Its folder is gone",
+  "media_sync.left.changed": "Changed since the list was sent",
+  "media_sync.left.unusable": "The file could not be used",
   "scan.section.gone": "Gone",
   "scan.section.new": "New",
   "tools.get.ready": "Ready to use",

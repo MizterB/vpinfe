@@ -61,6 +61,11 @@ class OutcomeTests(unittest.TestCase):
                          ("Downloaded 1 file, Elsewhere could not be reached", "warning"))
 
 
+    def test_a_copy_says_copied(self) -> None:
+        self.assertEqual(outcome({"filled": 26}, True), ("Copied 26 files", "positive"))
+        self.assertEqual(outcome({"filled": 1}, True), ("Copied 1 file", "positive"))
+
+
 def _row(game: str, kind: str, *, present: bool = False, table: str = "",
          standing_in: str = "", vps_id: str = "vps1") -> dict:
     return {"game_id": game, "kind": kind, "present": present, "table": table,
@@ -200,6 +205,50 @@ class FromFilesTests(unittest.TestCase):
                            {"kind": "scoreview", "local": 2}]}
 
         self.assertEqual(media_fill._from_files(found), 5)
+
+
+
+class SourceTests(unittest.TestCase):
+    """The window for one source: the ways it cannot be asked say so and open nothing."""
+
+    SOURCE = {"id": "vpxmedia", "name": "VPXMedia"}
+
+    def _ask(self, listed: dict, plan: dict | None = None) -> tuple[mock.Mock, ...]:
+        async def io(call: Any, *args: Any) -> Any:
+            return call(*args)
+
+        with mock.patch.object(media_fill.offload, "io", io), \
+                mock.patch.object(media_fill, "ApiClient") as client, \
+                mock.patch.object(media_fill, "_choose",
+                                  mock.AsyncMock(return_value=[])) as choose, \
+                mock.patch.object(media_fill.undo, "act") as act, \
+                mock.patch.object(media_fill.ui, "notify") as notify:
+            client.return_value.media_sources.return_value = [listed]
+            client.return_value.fill_plan.return_value = plan or {"files": 0}
+            asyncio.run(media_fill.ask_source(self.SOURCE, {}))
+        return choose, act, notify
+
+    def test_a_refused_key_offers_the_way_to_enter_one(self) -> None:
+        choose, act, _notify = self._ask(
+            {"id": "vpxmedia", "enabled": True, "status": "needs_key",
+             "contributor": "vpxmedia", "notice": "VPXMedia didn't accept this key"})
+
+        choose.assert_not_awaited()
+        self.assertEqual(act.call_args.args[:2], ("VPXMedia didn't accept this key", "Enter a Key"))
+
+    def test_a_source_that_cannot_be_reached_is_said_so(self) -> None:
+        choose, _act, notify = self._ask({"id": "vpxmedia", "enabled": True,
+                                          "status": "unreachable"})
+
+        choose.assert_not_awaited()
+        self.assertEqual(notify.call_args.args[0], "Couldn't reach VPXMedia")
+
+    def test_nothing_to_get_opens_no_window(self) -> None:
+        choose, _act, notify = self._ask({"id": "vpxmedia", "enabled": True, "status": "ready"})
+
+        choose.assert_not_awaited()
+        self.assertEqual(notify.call_args.args[0],
+                         "VPXMedia has nothing your games are missing")
 
 
 if __name__ == "__main__":

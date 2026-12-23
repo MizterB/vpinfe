@@ -2131,10 +2131,10 @@ NOT_READ_AT_A_SCREEN = NOT_ON_SCREEN | {"log", "execute"}
 # The wizard's and the report's own, beside what the Manager draws.
 EXTENSION_DISPLAY_KEYS = DISPLAY_KWARGS | {"reason", "error", "how"}
 # The first segment of a key the host looks up, rather than the extension's code.
-HOST_READS = {"action", "list", "settings", "token", "app", "link", "need"}
+HOST_READS = {"action", "list", "settings", "token", "app", "link", "need", "section"}
 HOST_SEGMENTS = {"label", "description", "title", "column", "header", "help", "view",
                  "name", "says", "field", "group", "act", "tip", "verb", "confirm",
-                 "order", "empty"}
+                 "order", "empty", "fills"}
 
 
 def _extensions() -> list[Path]:

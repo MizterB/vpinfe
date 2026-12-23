@@ -24,7 +24,7 @@ SKIP = "media_skip"
 EXTENSION = "vpxmedia"
 FIELD = "api_key"
 ROUTE = f"/ext/{EXTENSION}/settings"
-NEEDS_SETUP = "needs_setup"
+WAITING = ("needs_setup", "needs_key")
 
 
 class RefusedError(Exception):
@@ -47,7 +47,7 @@ class Media:
 def _read() -> Media:
     for one in ApiClient().media_sources():
         if one.get("id") == EXTENSION and one.get("enabled", True):
-            return Media(here=True, held=one.get("status") != NEEDS_SETUP,
+            return Media(here=True, held=one.get("status") not in WAITING,
                          url=str(one.get("url") or ""))
     return Media()
 

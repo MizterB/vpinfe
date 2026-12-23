@@ -64,6 +64,10 @@ def _report(record: Record, lines: list[str]) -> bool:
     lines.append(f"author     {manifest.author}")
     if manifest.home:
         lines.append(f"home       {manifest.home}")
+    if manifest.about:
+        lines.append(f"about      {manifest.about}")
+    if manifest.about_site:
+        lines.append(f"about site {manifest.about_site}")
     lines.append(f"source     {manifest.source}")
     problems: list[str] = []
     if manifest.picture:
@@ -244,8 +248,11 @@ def _read_list(record: Record, key: str) -> tuple[str, Any]:
 def _read_section(record: Record, key: str) -> tuple[str, Any]:
     shown = serving.section_read(record, key)
     found = shown["section"] or {"facts": [], "fields": [], "rows": []}
+    groups = found.get("groups") or []
     return (f"{len(found['facts'])} facts, {len(found['fields'])} fields, "
-            f"{len(found['rows'])} rows"), shown
+            f"{len(found['rows'])} rows"
+            + (f", {len(groups)} groups" if groups else "")
+            + (", busy" if found.get("busy") else "")), shown
 
 
 def _read_needs(record: Record) -> tuple[str, Any]:
