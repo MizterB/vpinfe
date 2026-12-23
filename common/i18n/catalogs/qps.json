@@ -2247,6 +2247,19 @@
   "manager.ext_mark.tip": "Ûñöƒƒîçîàŀ, ƒřöɱ {name}",
   "manager.ext_page.list_failed": "Çöûŀđ ñöţ řèàđ ţĥèɱ",
   "manager.ext_page.action_opens": "{name}…",
+  "manager.ext_page.fill_ask": {
+    "one": "Ĝèţ ɱèđîà ƒöř 1 ĝàɱè ƒřöɱ “{name}”",
+    "other": "Ĝèţ ɱèđîà ƒöř {count:n} ĝàɱèš ƒřöɱ “{name}”"
+  },
+  "manager.ext_page.fill_detail": "Ýöû çàñ ûñđö îţ",
+  "manager.ext_page.fill_get": {
+    "one": "Ĝèţ Ḿèđîà ƒöř 1 Ĝàɱè",
+    "other": "Ĝèţ Ḿèđîà ƒöř {count:n} Ĝàɱèš"
+  },
+  "manager.ext_page.fill_kind": {
+    "one": "{kind} ƒöř 1 ĝàɱè",
+    "other": "{kind} ƒöř {count:n} ĝàɱèš"
+  },
   "manager.ext_page.fill_label": "Ƒîŀŀ Ḿîššîñĝ Ḿèđîà",
   "manager.ext_page.fill_label_for": "Ƒîŀŀ Ḿîššîñĝ Ḿèđîà ƒřöɱ {name}",
   "manager.ext_page.fill_off": "{name} îš šŵîţçĥèđ öƒƒ.  Ţûřñ îţ öñ ûñđèř Šèţţîñĝš > Ŀîƀřàřý > Ḿèđîà.",
@@ -2266,7 +2279,9 @@
   "manager.ext_page.clear_hint": "Ƒöřĝèţ ţĥè šàṽèđ ṽàŀûè, àƒţèř àšķîñĝ",
   "manager.ext_page.clear_question": "Çŀèàř ţĥè šàṽèđ “{label}”?",
   "manager.ext_page.secret_not_set": "Ñöţ šèţ",
-  "manager.ext_page.secret_set": "Šèţ",
+  "manager.ext_page.secret_hide": "Ĥîđè",
+  "manager.ext_page.secret_show": "Šĥöŵ",
+  "manager.ext_page.secret_show_failed": "Çöûŀđ ñöţ řèàđ ţĥè šàṽèđ ķèý",
   "manager.ext_page.reach_help": "Řèþöřţèđ ƀý îţš àûţĥöř. ṼÞîñƑÈ çàñ'ţ çĥèçķ îţ.",
   "manager.ext_page.area_internet": "Ţĥè Îñţèřñèţ",
   "manager.ext_page.area_programs": "Öţĥèř Þřöĝřàɱš",

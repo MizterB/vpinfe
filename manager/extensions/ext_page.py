@@ -231,8 +231,32 @@ async def fill(source: dict, state: dict[str, Any]) -> None:
     if said := await _nothing_to_fill(source):
         ui.notify(said, type="info")
         return
+    try:
+        plan = await offload.io(ApiClient().fill_plan, str(source["id"]))
+    except Exception as exc:  # noqa: BLE001 - said, and nothing was fetched
+        ui.notify(t("manager.media_fill.read_failed"), caption=why(exc), type="warning")
+        return
+    if not int(plan.get("games") or 0):
+        ui.notify(t("manager.ext_page.fill_none", name=str(source["name"])), type="info")
+        return
+    if not await _agreed_to_fill(source, plan):
+        return
     await media_fill.get(lambda: ApiClient().fill_from_source(str(source["id"])), state,
                          lambda: None)
+
+
+async def _agreed_to_fill(source: dict, plan: dict) -> bool:
+    """Say what the fill will get, by kind, and wait for the yes."""
+    games = int(plan.get("games") or 0)
+    labels = media_label_map()
+    order = {kind: place for place, kind in enumerate(labels)}
+    kinds = sorted(plan.get("kinds") or [], key=lambda one: order.get(str(one["kind"]), len(order)))
+    lines = [t("manager.ext_page.fill_kind", kind=labels.get(str(one["kind"]), str(one["kind"])),
+               count=int(one["games"])) for one in kinds]
+    return await confirm.ask(
+        t("manager.ext_page.fill_ask", name=str(source["name"]), count=games),
+        detail=t("manager.ext_page.fill_detail"), lines=lines,
+        confirm=t("manager.ext_page.fill_get", count=games), icon=verbs.FETCH, danger=False)
 
 
 def _fill_line(source: dict, among: list[dict], state: dict[str, Any]) -> None:
@@ -551,7 +575,11 @@ def _control(client: Any, base: str, key: str, field: dict, held: dict[str, Any]
             refill()
         return ""
 
-    return control(client, field, save)
+    async def reveal() -> str:
+        found = await offload.io(client.ext_get, f"{base}/{quote(key, safe='')}/secret")
+        return str((found or {}).get("value") or "")
+
+    return control(client, field, save, reveal=reveal)
 
 
 async def _stands(client: Any, base: str, held: dict[str, Any], key: str,
@@ -578,10 +606,12 @@ async def _stands(client: Any, base: str, held: dict[str, Any], key: str,
     return True
 
 
-def control(client: Any, field: dict, save: Callable[..., Awaitable[str]]) -> Any:
+def control(client: Any, field: dict, save: Callable[..., Awaitable[str]],
+            reveal: Callable[[], Awaitable[str]] | None = None) -> Any:
     """A field in the control its type asks for, wherever it is kept: `save(value)` writes
     it, and `save(value, under=True)` answers why it was refused where a text field can show
-    that. A secret saves `None` for Clear. The same for a setting and for an account."""
+    that. A secret saves `None` for Clear, and `reveal` answers the saved one when its eye is
+    pressed. The same for a setting and for an account."""
     kind = str(field.get("type") or "string")
     value = field.get("value")
     key = str(field.get("key") or "")
@@ -604,7 +634,7 @@ def control(client: Any, field: dict, save: Callable[..., Awaitable[str]]) -> An
     if kind == "secret":
         return secret_control(label, bool(field.get("set")),
                                lambda typed: save(typed, under=True) if typed.strip() else None,
-                               lambda: save(None))
+                               lambda: save(None), reveal=reveal)
     return panel.field(str(value or ""), lambda typed: save(typed, under=True),
                        refuses=True, placeholder=str(field.get("placeholder") or ""))
 
@@ -618,11 +648,13 @@ def _figure(stored: Any) -> float | None:
 
 def secret_control(label: str, is_set: bool, save_typed: Callable[[str], Any],
                    clear: Callable[[], Awaitable[Any]],
-                   detail: str = "", disabled: bool = False) -> Callable[[], None]:
-    """A secret is never handed back, so the box starts empty and says whether one is
-    held. Saving an empty box would clear it, so only a typed value is saved; Clear is the
-    way to empty it, and asks first, saying `detail` of what follows. With `disabled`, neither
-    the box nor Clear can be used."""
+                   detail: str = "", disabled: bool = False,
+                   reveal: Callable[[], Awaitable[str]] | None = None) -> Callable[[], None]:
+    """A saved secret is not in the page: the box starts empty and reads as dots where one is
+    held, and `reveal` is asked for it only when the eye is pressed. Saving an empty box
+    would clear it, so only a typed value is saved; Clear is the way to empty it, and asks
+    first, saying `detail` of what follows. With `disabled`, neither the box nor Clear can
+    be used."""
     @on_page
     async def forget() -> None:
         if await confirm.ask(t("manager.ext_page.clear_question", label=label),
@@ -632,9 +664,9 @@ def secret_control(label: str, is_set: bool, save_typed: Callable[[str], Any],
 
     def draw() -> None:
         with ui.row().classes("items-center gap-2 no-wrap"):
-            panel.field("", save_typed, refuses=True, secret=True,
-                        placeholder=t("manager.ext_page.secret_set" if is_set
-                                      else "manager.ext_page.secret_not_set"),
+            panel.field("", save_typed, refuses=True, secret=True, saved=is_set,
+                        reveal=reveal if is_set else None,
+                        placeholder=t("manager.ext_page.secret_not_set"),
                         disabled=disabled)()
             if is_set:
                 panel.action(t("manager.ext_page.clear"), forget, icon=verbs.CLEAR,
@@ -692,10 +724,19 @@ def action_lines(offered: list[dict], name: str, refill: Callable[[], None],
 
     A line for each of `fills` follows. Pressing it starts one undoable job that fetches
     what games are missing from that source."""
+    open_now: set[str] = set()
+
     @on_page
     async def run_one(action: dict) -> None:
-        if await ext_action.open_action(name, action):
-            refill()
+        key = str(action.get("key"))
+        if key in open_now:
+            return
+        open_now.add(key)
+        try:
+            if await ext_action.open_action(name, action):
+                refill()
+        finally:
+            open_now.discard(key)
 
     with ui.element("div").classes("manager-acts"):
         for action in offered:
@@ -705,8 +746,7 @@ def action_lines(offered: list[dict], name: str, refill: Callable[[], None],
                     .on("keydown.enter", lambda _e=None, action=action: run_one(action)):
                 ui.icon(str(action.get("icon") or verbs.RUN)).classes("manager-act-icon")
                 with ui.element("div").classes("min-w-0"):
-                    ui.label(t("manager.ext_page.action_opens",
-                               name=str(action.get("label") or action.get("key") or ""))) \
+                    ui.label(str(action.get("label") or action.get("key") or "")) \
                         .classes("manager-act-name")
                     if action.get("description"):
                         ui.label(str(action["description"])).classes("manager-act-does")

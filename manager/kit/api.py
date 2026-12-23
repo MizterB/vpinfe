@@ -1946,6 +1946,10 @@ class ApiClient:
             "game_ids": game_ids, "kinds": kinds,
             "slots": [{"game_id": game_id, "kind": kind} for game_id, kind in slots]})
 
+    def fill_plan(self, source_id: str) -> dict:
+        """What filling from one source would get: `games`, `files` and `kinds`."""
+        return self._get(f"/media-sources/{quote(source_id, safe='')}/fill", _LIBRARY_TIMEOUT)
+
     def fill_from_source(self, source_id: str) -> dict:
         """Fill every empty slot one source has a file for. Returns the job to watch."""
         return self._post(f"/media-sources/{quote(source_id, safe='')}/fill", {},

@@ -583,6 +583,23 @@ def fillable_games() -> dict[str, int]:
         return {}
 
 
+def plan_for_source(source_id: str) -> dict[str, Any]:
+    """What `start_for_source` would fill, before it does: the games with a slot to fill,
+    and for each kind how many. A game whose folder cannot be written to is left out, as
+    the fill leaves it. Makes no request."""
+    slots = offered_by_source().get(source_id, [])
+    scope = _scope(None)
+    held = _locked([scope[one] for one in {game for game, _ in slots} if one in scope])
+    slots = [(game, kind) for game, kind in slots
+             if game not in scope or id(scope[game]) not in held]
+    by_kind: dict[str, set[str]] = {}
+    for game_id, kind in slots:
+        by_kind.setdefault(kind, set()).add(game_id)
+    return {"games": len({game for game, _ in slots}), "files": len(slots),
+            "kinds": [{"kind": kind, "games": len(games)}
+                      for kind, games in sorted(by_kind.items())]}
+
+
 def start_for_source(source_id: str) -> jobs.Job:
     """Fill every slot this source has the file for now, as one job with one Undo. Raises
     NotFoundError where it has none, since an empty slot list would fill the library."""

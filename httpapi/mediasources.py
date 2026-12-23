@@ -84,6 +84,14 @@ def list_sources(fillable: bool = Query(False)) -> models.MediaSourceList:
                      else _entry(one, counts.get(one.id, 0)) for one in found]})
 
 
+@router.get("/{source_id}/fill", summary="What filling from one source would get",
+            dependencies=[requires(scopes.GAMES_READ)])
+def get_fill_plan(source_id: str) -> models.MediaFillPlan:
+    """The count the fill is asked to confirm: games and files, by kind. Nothing is
+    fetched or placed."""
+    return models.MediaFillPlan.model_validate(media_fill.plan_for_source(source_id))
+
+
 @router.post("/{source_id}/fill", summary="Fill what one source has for games already here",
              status_code=202, dependencies=[requires(scopes.GAMES_WRITE)])
 def fill_from_source(response: Response, source_id: str) -> models.JobResource:

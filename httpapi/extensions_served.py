@@ -93,6 +93,11 @@ def router(name: str, running: Any) -> APIRouter:
         library(request)
         return ask(serving.settings_read)
 
+    @get("/settings/{key}/secret", "The saved value of a secret setting, for its eye")
+    def get_setting_secret(request: Request, key: str) -> dict:
+        library(request)
+        return ask(serving.settings_secret, key)
+
     @put("/settings", "Change settings the extension declared")
     def put_settings(request: Request, body: models.ExtensionValues) -> dict:
         library(request)

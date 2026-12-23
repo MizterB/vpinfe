@@ -45,6 +45,29 @@ class FillFromASourceTests(unittest.TestCase):
         self.assertEqual(by["vpxmedia"], [("g1", "wheel"), ("g1", "backglass")])
         self.assertEqual(by["other"], [("g2", "wheel")])
 
+    def test_the_plan_counts_exactly_the_slots_the_fill_would_take(self) -> None:
+        offered = {"wheel": {"g1": _gap("vpxmedia"), "g2": _gap("vpxmedia")},
+                   "backglass": {"g1": _gap("vpxmedia")}}
+        with patch("common.games.media_fill._offered", return_value=offered), \
+                patch("common.games.media_fill._locked", return_value={}), \
+                patch("common.games.media_fill._fill_games") as filled:
+            plan = self.client.get("/media-sources/vpxmedia/fill")
+            nothing = self.client.get("/media-sources/other/fill")
+
+        self.assertEqual(plan.json(), {"games": 2, "files": 3, "kinds": [
+            {"kind": "backglass", "games": 1}, {"kind": "wheel", "games": 2}]})
+        self.assertEqual(nothing.json(), {"games": 0, "files": 0, "kinds": []})
+        filled.assert_not_called()
+
+    def test_a_game_the_fill_would_skip_is_not_counted(self) -> None:
+        offered = {"wheel": {"g1": _gap("vpxmedia"), "g2": _gap("vpxmedia")}}
+        with patch("common.games.media_fill._offered", return_value=offered), \
+                patch("common.games.media_fill._locked",
+                      return_value={id(self.game): "read-only"}):
+            plan = self.client.get("/media-sources/vpxmedia/fill")
+
+        self.assertEqual(plan.json()["games"], 1)
+
     def test_a_source_with_nothing_to_give_is_refused_rather_than_filling_everything(self) -> None:
         with patch("common.games.media_fill._offered", return_value={}), \
                 patch("common.games.media_fill._fill_games") as filled:

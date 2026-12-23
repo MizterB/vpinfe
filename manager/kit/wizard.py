@@ -106,6 +106,9 @@ class Calls:
     # it can count. Asked while one of the above is outstanding; a flow with nothing to
     # say leaves it out.
     progress: Callable[[], Awaitable[dict]] | None = None
+    # The saved value of the secret setting named, asked for only when a secret box's eye is
+    # pressed; a flow that keeps none leaves it out.
+    secret: Callable[[str], Awaitable[str]] | None = None
 
 
 class Walk:
@@ -248,7 +251,9 @@ def _release(held: list[Any]) -> None:
 
 def _controls(fields: list[dict], values: dict[str, Any], *,
              client: ApiClient, errors: dict[str, Any], welcome: bool = False,
-             on_change: Callable[[], None] | None = None) -> dict[str, tuple[str, Any]]:
+             on_change: Callable[[], None] | None = None,
+             secret: Callable[[str], Awaitable[str]] | None = None
+             ) -> dict[str, tuple[str, Any]]:
     """Draw what the task asked for, in the Manager's own grammar.
 
     Returns each field's own kind and control, keyed by its key - what the dialog host
@@ -443,11 +448,17 @@ def _controls(fields: list[dict], values: dict[str, Any], *,
                 refused(control, key)
 
             # Drawn empty unless the person has typed one on this walk: what an extension
-            # already holds is never sent here, only whether it holds one.
+            # already holds is only fetched when the eye is pressed, by the setting `setting`.
+            setting = str(field.get("setting") or "")
+            saved = bool(field.get("set"))
+
+            async def shown(setting: str = setting) -> str:
+                return await secret(setting) if secret is not None and setting else ""
+
             entries.append((label, panel.field(
                 str(values.get(key) or ""), typed(key), secret=True, on_control=caught,
-                placeholder=t("manager.ext_page.secret_set" if field.get("set")
-                              else "manager.ext_page.secret_not_set"))))
+                saved=saved, reveal=shown if saved and setting else None,
+                placeholder=t("manager.ext_page.secret_not_set"))))
         else:
             def caught(control: Any, key: str = key) -> None:
                 held[key] = ("string", control)
@@ -759,7 +770,8 @@ async def open_dialog(*, label: str, calls: Calls, under: str, mark: bool = Fals
                       hand_off: Callable[[str], None] | None = None,
                       values: dict[str, Any] | None = None, until: str = "",
                       place: str = "", walking: bool = False, roomy: bool = False,
-                      done: Callable[[str], None] | None = None) -> bool | str | None:
+                      done: Callable[[str], None] | None = None,
+                      press_runs: bool = False) -> bool | str | None:
     """Run one flow in the dialog host: ask what it asks, in as many steps as it asks
     it, then do it.
 
@@ -784,7 +796,9 @@ async def open_dialog(*, label: str, calls: Calls, under: str, mark: bool = Fals
     closes the dialog only on a step that has none. `roomy` gives the card the larger size,
     for a flow whose steps draw a picture beside a list. A step that says `live` is checked
     as it is answered and closes on its run; `done` is given that run's message in place of
-    the plain notice.
+    the plain notice. With `press_runs`, a first step that asks nothing (`at_once`) is not
+    drawn: the flow is run at once and what it answers is said as a notice, and only an
+    answer that goes on to a step or a job opens the dialog.
 
     True when the flow was run and the dialog closed after it, False when it was cancelled
     before that. In a walk over rows (`walking`, `place` saying where in it) there is no
@@ -792,6 +806,27 @@ async def open_dialog(*, label: str, calls: Calls, under: str, mark: bool = Fals
     `walks.STOPPED` and ends the run.
     """
     walk = Walk(calls, await calls.first(None))
+    following = ""
+    if press_runs and walk.step.get("at_once") and not until:
+        walk.values.update(values or {})
+        try:
+            started = await walk.run()
+        except Exception as exc:  # noqa: BLE001
+            ui.notify(t("said.start_failed"), caption=why(exc), type="negative")
+            return False
+        following = str(started.get("job_id") or "")
+        if not following and not started.get("step"):
+            if started.get("ok") is False:
+                ui.notify(str(started.get("reason") or t("manager.ext_action.not_run")),
+                          type="negative")
+                return False
+            message = str(started.get("message") or t("word.done"))
+            if done is not None:
+                done(message)
+            else:
+                ui.notify(message)
+            return True
+        values = None
     if values:
         walk.values.update(values)
         if until:
@@ -915,9 +950,9 @@ async def open_dialog(*, label: str, calls: Calls, under: str, mark: bool = Fals
                 elif forward and gate:
                     forward[0].set_enabled(bool(gate(walk.values)))
             welcome = _greeting(found, scroll, crest, mark)
-            small = (not any(found.get(k) for k in (
-                "summary", "draw", "before", "after", "steps", "notes"))
-                and len(found.get("fields") or []) <= 3)
+            small = (not any(found.get(k) for k in ("draw", "before", "after", "steps", "notes"))
+                     and len(found.get("summary") or []) <= 4
+                     and len(found.get("fields") or []) <= 3)
             if small:
                 scroll.classes(add="manager-wizard--short")
             else:
@@ -936,7 +971,7 @@ async def open_dialog(*, label: str, calls: Calls, under: str, mark: bool = Fals
                     found["before"]()
                 held = _controls(list(found.get("fields") or []), walk.values,
                                  client=client, errors=dict(found.get("errors") or {}),
-                                 welcome=welcome,
+                                 welcome=welcome, secret=calls.secret,
                                  on_change=regate if gate or ends or changed else None)
                 if found.get("draw"):
                     found["draw"](walk.values)
@@ -1069,6 +1104,15 @@ async def open_dialog(*, label: str, calls: Calls, under: str, mark: bool = Fals
             _finished(body, buttons, lambda: dialog.submit(True), started)
 
         draw(walk.step)
+        if following:
+            @on_page
+            async def follow() -> None:
+                track.clear()
+                dialog.escape_answer = True
+                await _watch(calls.job, following, body=body, buttons=buttons, heading=heading,
+                             under=under, close=lambda: dialog.submit(True))
+
+            ui.timer(0, follow, once=True)
 
     answer = await dialog
     return answer if walking else bool(answer)
@@ -1120,7 +1164,7 @@ async def open_page(*, label: str, calls: Calls, under: str, step: str | None = 
                     _summary(summary)
                 held = _controls(list(found.get("fields") or []), walk.values,
                                  client=client, errors=dict(found.get("errors") or {}),
-                                 welcome=welcome)
+                                 welcome=welcome, secret=calls.secret)
                 if found.get("acts"):
                     _acts(list(found["acts"]), _act)
                 _lines(list(found.get("notes") or []),
@@ -1282,6 +1326,8 @@ async def _watch(poll: Callable[[str], Awaitable[dict]], job_id: str, *, body: A
     with body, ui.column().classes("w-full gap-1"):
         bar = ui.linear_progress(value=0, show_value=False).classes("w-full")
         said = ui.label(t("manager.ext_action.working")).classes("manager-help")
+        waiting_on = ui.column().classes("w-full gap-1")
+    offered: set[str] = set()
     stop = None
     if close is not None:
         with buttons:
@@ -1292,6 +1338,14 @@ async def _watch(poll: Callable[[str], Awaitable[dict]], job_id: str, *, body: A
         job = await poll(job_id)
         bar.value = int(job.get("pct") or 0) / 100
         said.text = str(job.get("message") or t("manager.ext_action.working"))
+        # A run that waits on the person names where they go, so the dialog says it too.
+        for item in job.get("items") or []:
+            where = next((str(one["link"]) for one in item.get("actions") or []
+                          if one.get("link")), str(item.get("link") or ""))
+            if where and where not in offered:
+                offered.add(where)
+                with waiting_on:
+                    panel.link_out(str(item.get("name") or where), to=where)()
         if str(job.get("state")) not in ("running", "queued"):
             break
         await run.io_bound(_wait)

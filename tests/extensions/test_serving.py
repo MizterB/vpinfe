@@ -424,6 +424,13 @@ class Settings(ServedCase):
             self.assertNotIn(TOKEN, json.dumps(answer))
         self.assertEqual(self.store.settings(NAME)["token"], TOKEN)
 
+    def test_a_held_secret_is_answered_only_by_its_own_route_and_only_for_a_secret(self) -> None:
+        self.put_settings(token=TOKEN, greeting="hi")
+
+        self.assertEqual(self.ok(self.get("/settings/token/secret")), {"value": TOKEN})
+        self.refused(self.get("/settings/greeting/secret"), 404)
+        self.refused(self.get("/settings/nothing_declared/secret"), 404)
+
     def test_an_empty_secret_leaves_the_one_held_alone(self) -> None:
         self.put_settings(token=TOKEN)
 

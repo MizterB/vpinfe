@@ -3137,6 +3137,22 @@ class MediaSourceChanges(ApiModel):
     vps_ids: list[str]
 
 
+class MediaFillKind(ApiModel):
+    """One kind of media a fill would get, and how many games it is for."""
+
+    kind: str
+    games: int
+
+
+class MediaFillPlan(ApiModel):
+    """What filling from one source would get: the `games` it is for, the `files` it
+    would place, and the games under each kind."""
+
+    games: int
+    files: int
+    kinds: list[MediaFillKind]
+
+
 class WheelSetList(ApiModel):
     sets: list[str]
 

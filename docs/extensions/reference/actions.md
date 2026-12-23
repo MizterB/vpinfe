@@ -78,6 +78,11 @@ optional `message` and `summary`, or a **job**.  For slow work, start a job and 
 `{"job_id": job.id}`: core answers `202`, hands the id to the Jobs view and closes the dialog,
 and the Jobs view shows `job.progress` and the stop.
 
+An action whose `ask` has nothing to show or ask for, meaning none of `fields`, `help`, `notes`,
+`steps`, `acts`, `welcome`, `errors`, `live`, `summary` or `title`, has no dialog: pressing its
+line runs it, and what `run` answers is said as a notice.  Answer `{"ok": false, "reason": line}`
+to say it did not go through; the line is shown as a warning.
+
 ```python
 def run(self, values):
     job = ctx.jobs.submit("import", lambda job: self.convert(job, values),
@@ -150,7 +155,7 @@ default, choices}` and nothing to say.
 | type | asks for | dialog | settings | account |
 |---|---|---|---|---|
 | `string` | a line of text | yes | yes | yes |
-| `secret` | a masked line.  Shown empty, with *Set* or *Not set* in it; what is typed is kept across a dialog's steps and never filled back from an answer.  An extension answers `set` (true or false) and never the value; leaving it empty keeps the one held.  A settings page and an account also show *Clear* beside a held one, which asks first | yes | yes | yes |
+| `secret` | a masked line.  A held one shows as dots, and an empty one says *Not set*; what is typed is kept across a dialog's steps and never filled back from an answer.  An extension answers `set` (true or false) and never the value; leaving it empty keeps the one held.  An eye shows what is typed, and on a held one fetches it only when pressed.  A settings page and an account also show *Clear* beside a held one, which asks first | yes | yes | yes |
 | `path` | a file or folder on the device core runs on, with `wants`: `dir`, `file` or `exe`.  A dialog's may add `opens_at`, the folder its picker starts in while the field is empty | yes | yes | yes |
 | `select` | one of `choices`, each `[key, label]` and optionally `[key, label, help]`, the help shown beside the option in the list, and under the field once it is chosen.  Labels within one field are different, since the help is found by label | yes | yes | yes |
 | `multi` | several of `choices`.  A setting is stored as a JSON list of the keys selected, and `ctx.config.get_list(key)` reads it | yes | yes | yes |
@@ -165,8 +170,11 @@ itself and reads any other name as a Material icon, so a flow never supplies a d
 with pictures are tiles on a `welcome` step and rows on any other.  Beside other fields the
 `choice`'s label heads its rows; alone on a step, its `title` is the question.
 
-**A secret.**  On every surface, the value goes to the extension and is never returned: core
-takes it out of every answer and puts `set` in its place.  Declare a setting as
+**A secret.**  On every surface, the value goes to the extension and is not returned in an answer:
+core takes it out and puts `set` in its place.  The one way back to a saved key is the eye on its
+box: pressing it asks for the key of the declared setting named in the field's `setting`
+(a settings page uses its own key), and the box hides it again on leaving.  Without a `setting`
+the eye is not drawn on a held key.  Declare a setting as
 `{"key": "api_key", "type": "secret"}`; a secret has no default.  A dialog's `check` and `run`
 get the typed value under the key, and get no key at all where the person left it empty, so
 `values.get("api_key")` being `None` means keep the one held.  *Clear* sends `null` for a

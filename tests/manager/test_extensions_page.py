@@ -334,8 +334,7 @@ class SecretSettingTests(unittest.TestCase):
     def test_a_value_that_arrived_anyway_is_not_drawn(self) -> None:
         seen = self._drawn({"key": "token", "type": "secret", "value": "leaked", "set": True})
 
-        self.assertEqual((seen["value"], seen["placeholder"]),
-                         ("", i18n.t("manager.ext_page.secret_set")))
+        self.assertEqual((seen["value"], seen["saved"]), ("", True))
 
     def test_one_not_set_says_so_and_has_no_clear(self) -> None:
         seen = self._drawn({"key": "token", "type": "secret", "set": False})

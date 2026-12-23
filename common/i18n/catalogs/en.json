@@ -2247,6 +2247,19 @@
   "manager.ext_mark.tip": "Unofficial, from {name}",
   "manager.ext_page.list_failed": "Could not read them",
   "manager.ext_page.action_opens": "{name}…",
+  "manager.ext_page.fill_ask": {
+    "one": "Get media for 1 game from “{name}”",
+    "other": "Get media for {count:n} games from “{name}”"
+  },
+  "manager.ext_page.fill_detail": "You can undo it",
+  "manager.ext_page.fill_get": {
+    "one": "Get Media for 1 Game",
+    "other": "Get Media for {count:n} Games"
+  },
+  "manager.ext_page.fill_kind": {
+    "one": "{kind} for 1 game",
+    "other": "{kind} for {count:n} games"
+  },
   "manager.ext_page.fill_label": "Fill Missing Media",
   "manager.ext_page.fill_label_for": "Fill Missing Media from {name}",
   "manager.ext_page.fill_off": "{name} is switched off.  Turn it on under Settings > Library > Media.",
@@ -2266,7 +2279,9 @@
   "manager.ext_page.clear_hint": "Forget the saved value, after asking",
   "manager.ext_page.clear_question": "Clear the saved “{label}”?",
   "manager.ext_page.secret_not_set": "Not set",
-  "manager.ext_page.secret_set": "Set",
+  "manager.ext_page.secret_hide": "Hide",
+  "manager.ext_page.secret_show": "Show",
+  "manager.ext_page.secret_show_failed": "Could not read the saved key",
   "manager.ext_page.reach_help": "Reported by its author. VPinFE can't check it.",
   "manager.ext_page.area_internet": "The Internet",
   "manager.ext_page.area_programs": "Other Programs",

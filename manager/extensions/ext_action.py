@@ -13,6 +13,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Mapping, Sequence
 from typing import Any
+from urllib.parse import quote
 
 from manager.kit import offload, wizard
 from manager.kit.api import STEP_TIMEOUT, ApiClient
@@ -68,7 +69,12 @@ def calls(extension: str, action: dict, rows: Sequence[str] = (),
         failed["in_a_row"] = 0
         return said
 
-    return wizard.Calls(first, check, act, run, job, progress)
+    async def secret(setting: str) -> str:
+        found = await offload.io(client.ext_get,
+                                 f"/ext/{extension}/settings/{quote(setting, safe='')}/secret")
+        return str((found or {}).get("value") or "")
+
+    return wizard.Calls(first, check, act, run, job, progress, secret)
 
 
 @on_page
@@ -90,4 +96,5 @@ async def open_action(extension: str, action: dict, *,
         calls=calls(extension, action, rows, who),
         under=f"ext.{extension}.action.{action.get('key')}",
         values={**(values or {}), **({"rows": list(rows)} if rows else {})},
-        until=until, place=place, walking=walking, close_when_done=walking, done=done)
+        until=until, place=place, walking=walking, close_when_done=walking, done=done,
+        press_runs=not walking)

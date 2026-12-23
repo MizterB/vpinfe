@@ -183,6 +183,16 @@ def settings_read(record: Record) -> dict:
                        for one in _context(record).ui.settings_declared]}
 
 
+def settings_secret(record: Record, key: str) -> dict:
+    """The saved value of a secret setting, for the page that asks for it when its eye is
+    pressed. Nothing else answers a secret."""
+    declared = {one["key"]: one for one in _context(record).ui.settings_declared}
+    one = declared.get(key)
+    if one is None or one["type"] != "secret":
+        raise NotFoundError(i18n.t("error.extensions.no_setting", key=key))
+    return {"value": _held(record).get(key) or ""}
+
+
 def settings_write(record: Record, values: dict) -> dict:
     context = _context(record)
     declared = {one["key"]: one for one in context.ui.settings_declared}
@@ -796,6 +806,10 @@ def _subject(sent: Any) -> dict[str, str]:
     return who if any(who[key] for key in GAME_KEYS) else {}
 
 
+# What a step has to show or ask for pressing its button to be more than a click.
+ASKS = ("fields", "help", "notes", "steps", "acts", "welcome", "errors", "live", "summary")
+
+
 def dialog_ask(record: Record, key: str, step: str = "", rows: Sequence[str] = (),
                who: Mapping[str, Any] | None = None) -> dict:
     """The step to draw. A dialog with no `check` has no step after this one, so the step is
@@ -803,11 +817,16 @@ def dialog_ask(record: Record, key: str, step: str = "", rows: Sequence[str] = (
     over and `who` the game it was opened for, each handed to an `ask` that names it. A
     later call is handed `who` the same way, beside its values."""
     dialog = _dialog(record, key)
-    answer = _titled(record, key, plain(record, f"action {key}", called(
+    asked = plain(record, f"action {key}", called(
         record, f"action {key}", dialog.ask, step,
-        **_extras(dialog.ask, rows=list(rows), who=_subject(who)))))
+        **_extras(dialog.ask, rows=list(rows), who=_subject(who))))
+    says_title = isinstance(asked, dict) and bool(asked.get("title"))
+    answer = _titled(record, key, asked)
     if not hasattr(dialog, "check") and not (answer.get("summary") or answer.get("confirm")):
         answer = {**answer, "confirm": answer["title"]}
+        if answer.get("ready", True) and not says_title \
+                and not any(answer.get(key) for key in ASKS):
+            answer = {**answer, "at_once": True}
     return answer
 
 
@@ -1225,7 +1244,7 @@ __all__ = [
     "ExtensionError", "Progress", "account_act", "account_available",
     "account_card", "account_read", "account_read_card", "account_write", "called",
     "dialog_act", "dialog_ask", "dialog_check", "dialog_progress", "dialog_run",
-    "list_about", "list_act", "list_rows", "plain", "said", "settings_read",
+    "list_about", "list_act", "list_rows", "plain", "said", "settings_read", "settings_secret",
     "settings_write", "source_act", "source_look", "source_offers", "source_take",
     "source_take_many",
 ]

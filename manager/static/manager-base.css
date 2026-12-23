@@ -3511,6 +3511,11 @@ body.manager-dragging-rows .q-drawer--mini .manager-rail-drops {
   padding: 0 8px;
   transition: border-color 120ms, background 120ms;
 }
+/* A saved key reads as dots in the text's own colour, where an empty box's hint is quiet. */
+.manager-edit-field.manager-secret-held .q-field__native::placeholder {
+  color: var(--ink);
+  opacity: 1;
+}
 /* A field that holds several lines cannot be one row tall. The fixed height above is
    what keeps a page of single-line controls on one rhythm; here the row count is the
    height, and pinning it hid two of every three lines behind a scrollbar. */
