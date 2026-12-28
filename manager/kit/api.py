@@ -1390,6 +1390,9 @@ class ApiClient:
     def save_theme_options(self, key: str, values: dict) -> dict:
         return dict(self._put(f"/themes/{key}/options", {"values": values}) or {})
 
+    def save_theme_presets(self, key: str, kept: dict) -> dict:
+        return dict(self._put(f"/themes/{key}/presets", kept) or {})
+
     def about(self, refresh: bool = False) -> dict:
         """What this install and this machine are, grouped, with the text to paste.
 
